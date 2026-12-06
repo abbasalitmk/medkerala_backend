@@ -191,8 +191,8 @@ class AdminHospitalDetailView(AdminRequiredMixin, TemplateView):
                 "specialties",
                 "beds",
                 "blood_stock",
-                "hospital_facilities__facility",
-                "staff_members__user",
+                "facilities__facility",
+                "staff__user",
             ),
             pk=self.kwargs["pk"],
         )
@@ -210,7 +210,7 @@ class AdminHospitalDetailView(AdminRequiredMixin, TemplateView):
             }
             for val, lbl in BedAvailability.BedType.choices
         ]
-        fac_by_code = {hf.facility.code: hf for hf in hosp.hospital_facilities.all()}
+        fac_by_code = {hf.facility.code: hf for hf in hosp.facilities.all()}
         facility_rows = [
             {
                 "facility": fac,
@@ -249,7 +249,7 @@ class AdminHospitalDetailView(AdminRequiredMixin, TemplateView):
                 "bed_rows": bed_rows,
                 "facility_rows": facility_rows,
                 "blood_rows": blood_rows,
-                "staff_list": hosp.staff_members.select_related("user").all(),
+                "staff_list": hosp.staff.select_related("user").all(),
                 "staff_roles": HospitalStaff.StaffRole.choices,
                 "recent_alerts": hosp.emergency_alerts.select_related(
                     "emergency__emergency_type"
@@ -550,7 +550,7 @@ class AdminProviderDetailView(AdminRequiredMixin, TemplateView):
         return get_object_or_404(
             AmbulanceProvider.objects.select_related("district").prefetch_related(
                 "ambulances__driver",
-                "staff_members__user",
+                "staff__user",
             ),
             pk=self.kwargs["pk"],
         )
@@ -559,7 +559,7 @@ class AdminProviderDetailView(AdminRequiredMixin, TemplateView):
         ctx = super().get_context_data(**kwargs)
         prov = self.get_provider()
         ambulances = prov.ambulances.select_related("driver").order_by("registration_number")
-        staff = prov.staff_members.select_related("user").order_by("-created_at")
+        staff = prov.staff.select_related("user").order_by("-created_at")
         drivers = User.objects.filter(
             provider_membership__provider=prov,
             provider_membership__is_active=True,
