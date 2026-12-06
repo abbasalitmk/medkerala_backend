@@ -15,7 +15,11 @@
 <script>
   const data = {{ map_data_json|safe }};
   const map = L.map('ops-map').setView([10.5276, 76.2144], 8);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
+    subdomains: 'abcd',
+    maxZoom: 19
+  }).addTo(map);
   data.hospitals.forEach(h => {
     L.circleMarker([h.lat, h.lng], { radius: 5, color: '#1565C0', fillOpacity: 0.7 }).bindPopup(`<b>Hospital:</b> ${h.name}`).addTo(map);
   });
