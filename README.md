@@ -24,7 +24,7 @@ backend/
 ├── templates/dashboard/   layouts, components, auth, admin, hospital, provider
 ├── static/            src/ (tailwind + js), vendor/, img/, dist/ (built)
 ├── fixtures/          districts, facilities, specialties, emergency_types, helplines, sample_hospitals.csv
-├── requirements/      base.txt, dev.txt, prod.txt
+├── requirements.txt   pinned Python dependencies
 ├── docker/ scripts/ tests/
 ├── Dockerfile  docker-compose.yml  Makefile  pyproject.toml  .env.example
 ```

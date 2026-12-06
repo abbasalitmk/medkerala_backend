@@ -1,3 +1,4 @@
+# Core Django & API
 Django==5.2.20
 djangorestframework==3.16.1
 djangorestframework-simplejwt==5.5.1
@@ -16,3 +17,21 @@ firebase-admin==6.6.0
 httpx==0.28.1
 Pillow==11.3.0
 django-htmx==1.21.0
+
+# Production & Static/Storage
+gunicorn==23.0.0
+uvicorn[standard]==0.39.0
+whitenoise==6.9.0
+sentry-sdk[django]==2.77.0
+django-storages[s3]==1.14.6
+
+# Testing & Development
+pytest==8.4.2
+pytest-django==4.14.0
+pytest-cov==6.3.0
+pytest-asyncio==0.26.0
+factory-boy==3.3.3
+freezegun==1.5.5
+ruff==0.17.6
+pre-commit==4.7.0
+ipython==9.19.1

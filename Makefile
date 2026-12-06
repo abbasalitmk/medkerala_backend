@@ -6,7 +6,7 @@ PYTEST := $(if $(wildcard .venv/bin/pytest),.venv/bin/pytest,pytest)
 .PHONY: install run worker beat migrate makemigrations seed createsuperuser test lint format check up down logs shell
 
 install:
-	uv pip install -r requirements/dev.txt
+	uv pip install -r requirements.txt
 
 run:
 	$(MANAGE) runserver 0.0.0.0:8000
