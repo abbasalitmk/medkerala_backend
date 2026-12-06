@@ -1,0 +1,26 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Hospital Staff – {{ hospital.name_en }}{% endblock %}
+{% block page_title %}Hospital Staff Management{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <h2 class="text-sm font-bold mb-3">Add Staff Member</h2>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add" />
+    <input name="full_name" required placeholder="Full Name" class="rounded-lg border px-3 py-2" />
+    <input name="phone" required placeholder="Phone (+91...)" class="rounded-lg border px-3 py-2" />
+    <input name="email" placeholder="Email" class="rounded-lg border px-3 py-2" />
+    <input name="password" placeholder="Initial Password" class="rounded-lg border px-3 py-2" />
+    <select name="staff_role" class="rounded-lg border px-3 py-2"><option value="er_staff">ER Staff</option><option value="hospital_admin">Hospital Admin</option></select>
+    <button class="rounded-lg bg-[#1565C0] text-white font-semibold">Add Staff</button>
+  </form>
+</div>
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+  {% for m in staff_list %}
+  <div class="p-4 flex items-center justify-between text-sm">
+    <div><strong>{{ m.user.full_name|default:m.user.phone }}</strong> · {{ m.get_staff_role_display }} · {% if m.is_active %}Active{% else %}Inactive{% endif %}</div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle" /><input type="hidden" name="member_id" value="{{ m.id }}" /><button class="px-3 py-1 rounded border text-xs">Toggle Active</button></form>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

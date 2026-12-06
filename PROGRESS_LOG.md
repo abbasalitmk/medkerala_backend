@@ -17,6 +17,18 @@ Append-only. Newest entry at the **top**. One entry per task status change to `D
 
 ---
 
+### 2026-12-06 – BE-1.1..BE-7.6 & DSH-0.1..DSH-4.2 Complete Backend + Custom Dashboard + Prod Deploy Config – DONE
+- Owner: Gemini
+- Summary:
+  - Implemented all backend modules: `locations` (14 Kerala districts EN+ML), `accounts` (custom User, EmailOrPhoneBackend, SimpleJWT auth via Firebase / password login / dev-otp / refresh / logout, `/me/*`, emergency contacts, devices, soft-delete anonymisation, `ensure_superuser`), `audit` (`AuditLog`), `hospitals` (PostGIS geo search, beds, facilities, blood banks, CSV import), `donors` (eligibility, ABO/Rh matching ladder, privacy-safe donor search, blood requests & responses), `ambulances` (providers, fleet, 2-round dispatch, atomic `select_for_update` driver accept, live location pings, state machine, demo seed), `emergencies` (11 bilingual types, first aid, helplines, SOS orchestration, hospital alerts, false-SOS auto-block), `notifications` (FCM multicast, preferences, broadcasts), and `realtime` (Channels ASGI + JWT/Session middleware + trip, driver, emergency, notification, and dashboard consumers).
+  - Implemented the complete custom Web Dashboard (`apps/dashboard/` + 20 templates + `static/src/js/realtime.js`) covering Superadmin Portal (`/dashboard/admin/`), Hospital Portal (`/dashboard/hospital/`), and Ambulance Provider Portal (`/dashboard/provider/`).
+  - Added production deployment configuration: `whitenoise`, `docker-compose.prod.yml`, updated `Dockerfile` & `docker/entrypoint.sh` (migrations, `collectstatic`, idempotent Kerala data seeding, `ensure_superuser`).
+- Files: `apps/{locations,accounts,audit,hospitals,donors,ambulances,emergencies,notifications,realtime,dashboard}/**`, `templates/dashboard/**`, `static/src/js/realtime.js`, `fixtures/**`, `config/settings/prod.py`, `requirements/prod.txt`, `Dockerfile`, `docker/entrypoint.sh`, `docker-compose.prod.yml`
+- Verification: `ruff check .` ✅ · `ruff format --check .` ✅ · `makemigrations --check --dry-run` ✅ · `pytest --cov` ✅ (42 passed, 80.85% coverage)
+- Contract changes: Added `POST /api/v1/auth/login/` (email/phone + password SimpleJWT login alongside Firebase & Dev OTP)
+- Follow-ups / blockers: Deploy to Hostinger VPS (`medkerala.abbasali.cloud`) and verify live endpoints.
+- Commit: pending
+
 ### 2026-12-04 – BE-0.1..BE-0.7 Backend P0 Setup – DONE
 - Owner: Gemini
 - Summary:

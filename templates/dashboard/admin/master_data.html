@@ -1,0 +1,58 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Master Data & App Config – Superadmin{% endblock %}
+{% block page_title %}Master Data &amp; App Configuration{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+  <h2 class="text-sm font-bold text-slate-900 mb-4">Mobile App Version Gate &amp; Feature Flags</h2>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-4 gap-4 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="section" value="app_setting" />
+    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Min Android Version</label><input name="min_version_android" value="{{ app_setting.min_version_android }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" /></div>
+    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Min iOS Version</label><input name="min_version_ios" value="{{ app_setting.min_version_ios }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" /></div>
+    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Latest Android</label><input name="latest_version_android" value="{{ app_setting.latest_version_android }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" /></div>
+    <div><label class="block text-xs font-semibold text-slate-600 mb-1">Support Phone</label><input name="support_phone" value="{{ app_setting.support_phone }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" /></div>
+    <div class="md:col-span-4 flex flex-wrap gap-6">
+      <label class="flex items-center gap-2"><input type="checkbox" name="feature_sms_alerts" {% if app_setting.feature_sms_alerts %}checked{% endif %} /> SMS Fallback Alerts</label>
+      <label class="flex items-center gap-2"><input type="checkbox" name="feature_sos_photo" {% if app_setting.feature_sos_photo %}checked{% endif %} /> SOS Photo Upload</label>
+      <label class="flex items-center gap-2"><input type="checkbox" name="feature_fare_estimate" {% if app_setting.feature_fare_estimate %}checked{% endif %} /> Ambulance Fare Estimate</label>
+    </div>
+    <div class="md:col-span-4"><button class="px-5 py-2 rounded-lg bg-[#C62828] text-white font-semibold">Save App Config</button></div>
+  </form>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <h2 class="text-sm font-bold text-slate-900 mb-3">Emergency Types ({{ emergency_types|length }})</h2>
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for et in emergency_types %}
+      <div class="py-2.5 flex items-center justify-between">
+        <div>
+          <span class="font-semibold">{{ et.name_en }}</span> <span class="text-xs text-slate-500">({{ et.code }} · {{ et.name_ml }})</span>
+        </div>
+        <span class="text-xs px-2 py-0.5 rounded bg-slate-100">v{{ et.content_version }} · {{ et.recommended_vehicle_type|upper }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+    <h2 class="text-sm font-bold text-slate-900">Helplines ({{ helplines|length }})</h2>
+    <form method="post" class="grid grid-cols-2 gap-2 text-xs">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="helpline_create" />
+      <input name="name_en" required placeholder="Name (EN)" class="rounded border border-slate-300 px-2.5 py-1.5" />
+      <input name="number" required placeholder="Number" class="rounded border border-slate-300 px-2.5 py-1.5" />
+      <input name="name_ml" placeholder="Name (ML)" class="rounded border border-slate-300 px-2.5 py-1.5" />
+      <button class="rounded bg-slate-900 text-white font-semibold py-1.5">Add Helpline</button>
+    </form>
+    <div class="divide-y divide-slate-100 text-sm">
+      {% for h in helplines %}
+      <div class="py-2 flex items-center justify-between">
+        <div><span class="font-semibold">{{ h.name_en }}</span> <span class="text-xs text-slate-500">{{ h.name_ml }}</span></div>
+        <span class="font-mono font-bold text-[#C62828]">{{ h.number }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,57 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Ambulance Providers – Superadmin{% endblock %}
+{% block page_title %}Ambulance Providers{% endblock %}
+{% block content %}
+<details class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <summary class="font-bold text-sm cursor-pointer">+ Add Ambulance Provider</summary>
+  <form method="post" class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create" />
+    <input name="name" required placeholder="Provider Name" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <select name="provider_type" class="rounded-lg border border-slate-300 px-3 py-2">
+      {% for v, l in provider_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+    </select>
+    <select name="district_code" class="rounded-lg border border-slate-300 px-3 py-2">
+      {% for d in districts %}<option value="{{ d.code }}">{{ d.name_en }}</option>{% endfor %}
+    </select>
+    <input name="phone" required placeholder="Phone (+91...)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="email" placeholder="Email" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="address" required placeholder="Address" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="license_number" placeholder="License Number" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <label class="flex items-center gap-2"><input type="checkbox" name="is_verified" checked /> Verified</label>
+    <div><button type="submit" class="px-5 py-2 rounded-lg bg-[#EF6C00] text-white font-semibold">Create Provider</button></div>
+  </form>
+</details>
+
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+  <table class="min-w-full text-sm divide-y divide-slate-200">
+    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+      <tr>
+        <th class="px-4 py-3 text-left">Provider</th>
+        <th class="px-4 py-3 text-left">District</th>
+        <th class="px-4 py-3 text-left">Fleet</th>
+        <th class="px-4 py-3 text-left">Status</th>
+        <th class="px-4 py-3 text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for p in providers %}
+      <tr>
+        <td class="px-4 py-3"><div class="font-semibold">{{ p.name }}</div><div class="text-xs text-slate-500">{{ p.phone }} · {{ p.get_provider_type_display }}</div></td>
+        <td class="px-4 py-3">{{ p.district.code }}</td>
+        <td class="px-4 py-3 font-semibold">{{ p.fleet_count }}</td>
+        <td class="px-4 py-3">
+          {% if p.is_verified %}<span class="px-2 py-0.5 rounded-full text-xs bg-emerald-100 text-emerald-800 font-semibold">Verified</span>{% else %}<span class="px-2 py-0.5 rounded-full text-xs bg-amber-100 text-amber-800 font-semibold">Pending</span>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-right space-x-1">
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="verify" /><input type="hidden" name="provider_id" value="{{ p.id }}" /><button class="px-2.5 py-1 rounded border text-xs">Toggle Verify</button></form>
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="toggle_active" /><input type="hidden" name="provider_id" value="{{ p.id }}" /><button class="px-2.5 py-1 rounded border text-xs">{% if p.is_active %}Suspend{% else %}Activate{% endif %}</button></form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="5" class="px-4 py-8 text-center text-slate-500">No providers yet.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

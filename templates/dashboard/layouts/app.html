@@ -1,0 +1,95 @@
+{% extends "dashboard/layouts/base.html" %}
+{% block body %}
+<div class="min-h-screen flex" x-data="{ sidebarOpen: false }">
+  <aside class="fixed inset-y-0 left-0 z-30 w-64 bg-slate-900 text-slate-100 flex flex-col transform transition-transform lg:translate-x-0 lg:static"
+         :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full'">
+    <div class="px-5 py-4 border-b border-slate-800 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <span class="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[#C62828] font-bold text-white text-sm">MK</span>
+        <div>
+          <div class="font-bold text-base leading-tight">Med Kerala</div>
+          <div class="text-xs text-slate-400 uppercase tracking-wider">{{ portal_name }} portal</div>
+        </div>
+      </div>
+      <span id="ws-status-dot" class="h-2.5 w-2.5 rounded-full bg-amber-400" title="Connecting realtime..."></span>
+    </div>
+
+    <nav class="flex-1 px-3 py-4 space-y-1 overflow-y-auto text-sm">
+      {% if portal_name == "admin" %}
+        <a href="/dashboard/admin/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'overview' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Overview &amp; KPIs</a>
+        <a href="/dashboard/admin/live/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'live' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Live Operations Map</a>
+        <a href="/dashboard/admin/monitor/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'monitor' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">SOS, Trips &amp; Blood Monitor</a>
+        <a href="/dashboard/admin/hospitals/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'hospitals' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Hospitals &amp; CSV Import</a>
+        <a href="/dashboard/admin/providers/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'providers' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Ambulance Providers</a>
+        <a href="/dashboard/admin/users/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'users' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Users &amp; Blood Donors</a>
+        <a href="/dashboard/admin/master/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'master' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Master Data &amp; App Config</a>
+        <a href="/dashboard/admin/broadcasts/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'broadcasts' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Broadcast Notifications</a>
+        <a href="/dashboard/admin/reports/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'reports' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Reports &amp; Audit Log</a>
+        <div class="pt-4 mt-4 border-t border-slate-800 space-y-1">
+          <a href="/admin/" target="_blank" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">Django Admin</a>
+          <a href="/api/docs/" target="_blank" class="flex items-center gap-2.5 px-3 py-2 rounded-lg text-slate-400 hover:bg-slate-800 hover:text-white">Swagger API Docs</a>
+        </div>
+      {% elif portal_name == "hospital" %}
+        <a href="/dashboard/hospital/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'overview' %}bg-[#1565C0] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Overview</a>
+        <a href="/dashboard/hospital/alerts/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'alerts' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">SOS Alert Inbox</a>
+        <a href="/dashboard/hospital/beds/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'beds' %}bg-[#1565C0] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Bed Board</a>
+        <a href="/dashboard/hospital/facilities/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'facilities' %}bg-[#1565C0] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Facilities &amp; Antidotes</a>
+        <a href="/dashboard/hospital/blood-stock/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'blood_stock' %}bg-[#B71C1C] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Blood Stock</a>
+        <a href="/dashboard/hospital/incoming/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'incoming' %}bg-[#EF6C00] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Incoming Ambulances</a>
+        {% if membership.staff_role == "hospital_admin" %}
+        <a href="/dashboard/hospital/staff/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'staff' %}bg-[#1565C0] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Hospital Staff</a>
+        {% endif %}
+      {% elif portal_name == "provider" %}
+        <a href="/dashboard/provider/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'fleet' %}bg-[#EF6C00] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Overview &amp; Fleet</a>
+        <a href="/dashboard/provider/drivers/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'drivers' %}bg-[#EF6C00] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Drivers</a>
+        <a href="/dashboard/provider/live/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'live' %}bg-[#EF6C00] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Live Fleet Map</a>
+        <a href="/dashboard/provider/trips/" class="block px-3 py-2.5 rounded-lg {% if active_nav == 'trips' %}bg-[#EF6C00] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Trips History</a>
+      {% endif %}
+    </nav>
+
+    <div class="p-4 border-t border-slate-800 text-xs">
+      <div class="font-semibold text-white truncate">{{ request.user.full_name|default:request.user.email|default:request.user.phone }}</div>
+      <div class="text-slate-400 mb-3">{{ request.user.get_role_display }}</div>
+      <form method="post" action="/dashboard/logout/">
+        {% csrf_token %}
+        <button type="submit" class="w-full py-2 px-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-medium">Sign out</button>
+      </form>
+    </div>
+  </aside>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <header class="bg-white border-b border-slate-200 px-4 lg:px-8 py-3.5 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <button @click="sidebarOpen = !sidebarOpen" class="lg:hidden p-2 rounded-lg border border-slate-200 text-slate-700">☰</button>
+        <h1 class="text-lg font-bold text-slate-900">{% block page_title %}Dashboard{% endblock %}</h1>
+      </div>
+      <div class="flex items-center gap-3 text-xs">
+        <span class="px-2.5 py-1 rounded-full bg-red-50 text-[#C62828] font-semibold">Emergency: 108 / 112</span>
+      </div>
+    </header>
+
+    <main class="flex-1 p-4 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+      {% if messages %}
+        <div class="space-y-2">
+          {% for message in messages %}
+            <div class="px-4 py-3 rounded-xl text-sm font-medium border {% if message.tags == 'error' %}bg-red-50 border-red-200 text-red-800{% elif message.tags == 'warning' %}bg-amber-50 border-amber-200 text-amber-900{% elif message.tags == 'success' %}bg-emerald-50 border-emerald-200 text-emerald-800{% else %}bg-sky-50 border-sky-200 text-sky-900{% endif %}">
+              {{ message }}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+{% endblock %}
+{% block extra_js %}
+<script>
+  document.addEventListener("DOMContentLoaded", function () {
+    if (window.MedKeralaWS) {
+      window.MedKeralaWS.connect("{{ portal_name }}");
+    }
+  });
+</script>
+{% block page_js %}{% endblock %}
+{% endblock %}

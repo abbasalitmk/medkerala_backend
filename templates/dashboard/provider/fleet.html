@@ -1,0 +1,29 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Fleet – {{ provider.name }}{% endblock %}
+{% block page_title %}{{ provider.name }} – Fleet Overview{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="bg-white rounded-xl p-5 border border-slate-200"><div class="text-xs uppercase text-slate-500 font-semibold">Total Ambulances</div><div class="text-3xl font-bold mt-1">{{ fleet|length }}</div></div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200"><div class="text-xs uppercase text-slate-500 font-semibold">Available</div><div class="text-3xl font-bold text-emerald-700 mt-1">{{ available_count }}</div></div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200"><div class="text-xs uppercase text-slate-500 font-semibold">On Trip</div><div class="text-3xl font-bold text-[#EF6C00] mt-1">{{ on_trip_count }}</div></div>
+</div>
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <h2 class="text-sm font-bold mb-3">Register Ambulance</h2>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_ambulance" />
+    <input name="registration_number" required placeholder="KL-07-AB-1234" class="rounded-lg border px-3 py-2" />
+    <select name="vehicle_type" class="rounded-lg border px-3 py-2">{% for v, l in vehicle_types %}<option value="{{ v }}">{{ l }}</option>{% endfor %}</select>
+    <select name="driver_id" class="rounded-lg border px-3 py-2"><option value="">Unassigned</option>{% for d in drivers %}<option value="{{ d.user.id }}">{{ d.user.full_name|default:d.user.phone }}</option>{% endfor %}</select>
+    <button class="rounded-lg bg-[#EF6C00] text-white font-semibold">Add Vehicle</button>
+  </form>
+</div>
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+  {% for a in fleet %}
+  <div class="p-4 flex items-center justify-between text-sm">
+    <div><strong>{{ a.registration_number }}</strong> ({{ a.get_vehicle_type_display }}) · Driver: {{ a.driver|default:"Unassigned" }} · <span class="font-semibold">{{ a.status }}</span></div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="set_maintenance" /><input type="hidden" name="ambulance_id" value="{{ a.id }}" /><button class="px-3 py-1 rounded border text-xs">Toggle Maintenance</button></form>
+  </div>
+  {% empty %}<div class="p-6 text-center text-slate-500 text-sm">No ambulances registered.</div>{% endfor %}
+</div>
+{% endblock %}

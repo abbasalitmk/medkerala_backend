@@ -1,0 +1,23 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Drivers – {{ provider.name }}{% endblock %}
+{% block page_title %}Driver Management{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <h2 class="text-sm font-bold mb-3">Onboard Driver</h2>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="add_driver" />
+    <input name="full_name" required placeholder="Driver Full Name" class="rounded-lg border px-3 py-2" />
+    <input name="phone" required placeholder="Phone (+91...)" class="rounded-lg border px-3 py-2" />
+    <button class="rounded-lg bg-[#EF6C00] text-white font-semibold">Add Driver</button>
+  </form>
+</div>
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+  {% for d in drivers %}
+  <div class="p-4 flex items-center justify-between text-sm">
+    <div><strong>{{ d.user.full_name|default:d.user.phone }}</strong> ({{ d.user.phone }}) · {% if d.is_active %}Active{% else %}Inactive{% endif %}</div>
+    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="toggle" /><input type="hidden" name="member_id" value="{{ d.id }}" /><button class="px-3 py-1 rounded border text-xs">Toggle Active</button></form>
+  </div>
+  {% empty %}<div class="p-6 text-center text-slate-500 text-sm">No drivers yet.</div>{% endfor %}
+</div>
+{% endblock %}

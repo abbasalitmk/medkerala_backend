@@ -1,0 +1,76 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Operations Monitor – Superadmin{% endblock %}
+{% block page_title %}Emergencies, Trips &amp; Blood Monitor{% endblock %}
+{% block content %}
+<div class="space-y-6">
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+    <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-sm text-[#C62828]">SOS Emergencies</div>
+    <table class="min-w-full text-sm divide-y divide-slate-200">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr><th class="px-4 py-2 text-left">Type</th><th class="px-4 py-2 text-left">Address</th><th class="px-4 py-2 text-left">Status</th><th class="px-4 py-2 text-right">Actions</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for s in emergencies %}
+        <tr>
+          <td class="px-4 py-2.5 font-semibold">{{ s.emergency_type.name_en }}</td>
+          <td class="px-4 py-2.5 text-xs text-slate-600">{{ s.address|default:"—" }}</td>
+          <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100">{{ s.status }}</span>{% if s.is_flagged_false %} <span class="text-xs text-red-700 font-bold">FALSE</span>{% endif %}</td>
+          <td class="px-4 py-2.5 text-right space-x-1">
+            {% if s.status == 'active' or s.status == 'acknowledged' %}
+            <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="resolve_sos" /><input type="hidden" name="target_id" value="{{ s.id }}" /><button class="px-2 py-1 rounded border border-emerald-300 text-emerald-800 text-xs">Resolve</button></form>
+            <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="flag_sos_false" /><input type="hidden" name="target_id" value="{{ s.id }}" /><button class="px-2 py-1 rounded border border-red-300 text-red-800 text-xs">Flag False</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No SOS alerts.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+    <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-sm text-[#EF6C00]">Ambulance Trips</div>
+    <table class="min-w-full text-sm divide-y divide-slate-200">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr><th class="px-4 py-2 text-left">Pickup</th><th class="px-4 py-2 text-left">Ambulance</th><th class="px-4 py-2 text-left">Status</th><th class="px-4 py-2 text-right">Action</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for t in trips %}
+        <tr>
+          <td class="px-4 py-2.5 text-xs">{{ t.pickup_address|default:"—" }}</td>
+          <td class="px-4 py-2.5 text-xs font-semibold">{{ t.ambulance.registration_number|default:"Searching..." }}</td>
+          <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-xs bg-slate-100">{{ t.status }}</span></td>
+          <td class="px-4 py-2.5 text-right">
+            {% if t.status == 'searching' or t.status == 'accepted' %}
+            <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="cancel_trip" /><input type="hidden" name="target_id" value="{{ t.id }}" /><button class="px-2 py-1 rounded border border-red-300 text-red-800 text-xs">Cancel</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No trips yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+    <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-sm text-[#B71C1C]">Blood Requests</div>
+    <table class="min-w-full text-sm divide-y divide-slate-200">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr><th class="px-4 py-2 text-left">Patient / Group</th><th class="px-4 py-2 text-left">Units</th><th class="px-4 py-2 text-left">Status</th><th class="px-4 py-2 text-right">Action</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for b in blood_requests %}
+        <tr>
+          <td class="px-4 py-2.5 font-semibold">{{ b.patient_name }} <span class="ml-1 px-2 py-0.5 rounded bg-red-100 text-red-800 text-xs">{{ b.get_blood_group_display }}</span></td>
+          <td class="px-4 py-2.5 text-xs">{{ b.units_fulfilled }} / {{ b.units_needed }} ({{ b.urgency }})</td>
+          <td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded-full text-xs bg-slate-100">{{ b.status }}</span></td>
+          <td class="px-4 py-2.5 text-right">
+            {% if b.status == 'open' or b.status == 'partially_fulfilled' %}
+            <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="action" value="cancel_blood" /><input type="hidden" name="target_id" value="{{ b.id }}" /><button class="px-2 py-1 rounded border border-red-300 text-red-800 text-xs">Close</button></form>
+            {% endif %}
+          </td>
+        </tr>
+        {% empty %}<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No blood requests yet.</td></tr>{% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

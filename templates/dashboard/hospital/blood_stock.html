@@ -1,0 +1,33 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Blood Stock – {{ hospital.name_en }}{% endblock %}
+{% block page_title %}Blood Bank Stock{% endblock %}
+{% block content %}
+{% if not has_blood_bank %}
+  <div class="bg-amber-50 border border-amber-200 rounded-xl p-5 text-sm text-amber-900">
+    Enable the <strong>BLOOD_BANK</strong> facility under Facilities &amp; Antidotes before managing blood stock.
+  </div>
+{% else %}
+<form method="post" class="space-y-4">
+  {% csrf_token %}
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+    <table class="min-w-full text-sm divide-y divide-slate-200">
+      <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+        <tr><th class="px-4 py-3 text-left">Group</th><th class="px-4 py-3">Whole Blood</th><th class="px-4 py-3">PRBC</th><th class="px-4 py-3">Platelets</th><th class="px-4 py-3">FFP</th></tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for row in stock_grid %}
+        <tr>
+          <td class="px-4 py-2.5 font-bold text-[#B71C1C]">{{ row.label }}</td>
+          <td class="px-4 py-2.5"><input type="number" min="0" name="u_{{ row.code }}_whole_blood" value="{{ row.whole_blood }}" class="w-20 rounded border px-2 py-1" /></td>
+          <td class="px-4 py-2.5"><input type="number" min="0" name="u_{{ row.code }}_prbc" value="{{ row.prbc }}" class="w-20 rounded border px-2 py-1" /></td>
+          <td class="px-4 py-2.5"><input type="number" min="0" name="u_{{ row.code }}_platelets" value="{{ row.platelets }}" class="w-20 rounded border px-2 py-1" /></td>
+          <td class="px-4 py-2.5"><input type="number" min="0" name="u_{{ row.code }}_ffp" value="{{ row.ffp }}" class="w-20 rounded border px-2 py-1" /></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <button class="px-6 py-2.5 rounded-xl bg-[#B71C1C] text-white font-semibold text-sm">Save Blood Stock</button>
+</form>
+{% endif %}
+{% endblock %}

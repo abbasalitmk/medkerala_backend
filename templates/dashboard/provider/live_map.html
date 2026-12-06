@@ -1,0 +1,14 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Live Fleet Map – {{ provider.name }}{% endblock %}
+{% block page_title %}Live Fleet Map{% endblock %}
+{% block content %}
+<div id="fleet-map" class="w-full h-[520px] rounded-xl border border-slate-200"></div>
+{% endblock %}
+{% block page_js %}
+<script>
+  const fleet = {{ fleet_json|safe }};
+  const map = L.map('fleet-map').setView([10.5276, 76.2144], 8);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+  fleet.forEach(a => L.circleMarker([a.lat, a.lng], { radius: 8, color: '#EF6C00', fillOpacity: 0.9 }).bindPopup(`${a.reg} (${a.status})`).addTo(map));
+</script>
+{% endblock %}

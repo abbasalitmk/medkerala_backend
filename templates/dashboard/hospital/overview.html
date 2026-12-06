@@ -1,0 +1,35 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Hospital Overview – {{ hospital.name_en }}{% endblock %}
+{% block page_title %}{{ hospital.name_en }} – Overview{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">Open SOS Alerts</div>
+    <div class="mt-2 text-3xl font-bold text-[#C62828]">{{ open_alerts }}</div>
+  </div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">ICU Beds Free</div>
+    <div class="mt-2 text-3xl font-bold text-[#1565C0]">{{ icu_available }} / {{ icu_total }}</div>
+  </div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">Incoming Ambulances</div>
+    <div class="mt-2 text-3xl font-bold text-[#EF6C00]">{{ incoming_count }}</div>
+  </div>
+</div>
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5">
+  <div class="flex items-center justify-between mb-3">
+    <h2 class="text-sm font-bold">Recent SOS Alerts</h2>
+    <a href="/dashboard/hospital/alerts/" class="text-xs font-semibold text-[#C62828] underline">Open Live Inbox →</a>
+  </div>
+  <div class="divide-y divide-slate-100 text-sm">
+    {% for a in recent_alerts %}
+      <div class="py-2.5 flex items-center justify-between">
+        <div><strong>{{ a.emergency.emergency_type.name_en }}</strong> · {{ a.distance_km }} km · {{ a.emergency.address }}</div>
+        <span class="px-2 py-0.5 rounded-full text-xs bg-slate-100 font-semibold">{{ a.status }}</span>
+      </div>
+    {% empty %}
+      <div class="py-6 text-center text-slate-500">No SOS alerts for this hospital yet.</div>
+    {% endfor %}
+  </div>
+</div>
+{% endblock %}

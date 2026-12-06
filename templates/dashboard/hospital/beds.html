@@ -1,0 +1,26 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Bed Board – {{ hospital.name_en }}{% endblock %}
+{% block page_title %}Bed Availability Board{% endblock %}
+{% block content %}
+<form method="post" class="space-y-4">
+  {% csrf_token %}
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+    {% for row in bed_rows %}
+    <div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+      <div class="font-bold text-sm text-slate-900">{{ row.label }}</div>
+      <div class="grid grid-cols-2 gap-3 text-xs">
+        <div>
+          <label class="block text-slate-500 mb-1">Available</label>
+          <input type="number" min="0" name="available_{{ row.bed_type }}" value="{{ row.available }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold" />
+        </div>
+        <div>
+          <label class="block text-slate-500 mb-1">Total</label>
+          <input type="number" min="0" name="total_{{ row.bed_type }}" value="{{ row.total }}" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" />
+        </div>
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <button class="px-6 py-2.5 rounded-xl bg-[#1565C0] text-white font-semibold text-sm">Save Bed Board</button>
+</form>
+{% endblock %}

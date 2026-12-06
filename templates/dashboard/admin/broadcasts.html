@@ -1,0 +1,47 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Broadcasts – Superadmin{% endblock %}
+{% block page_title %}Broadcast Notifications{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm">
+  <h2 class="text-sm font-bold mb-4">Send Bilingual Broadcast</h2>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
+    {% csrf_token %}
+    <input name="title" required placeholder="Title (English)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="title_ml" placeholder="Title (Malayalam)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <textarea name="body" required rows="3" placeholder="Message body (English)" class="rounded-lg border border-slate-300 px-3 py-2"></textarea>
+    <textarea name="body_ml" rows="3" placeholder="Message body (Malayalam)" class="rounded-lg border border-slate-300 px-3 py-2"></textarea>
+    <select name="audience" class="rounded-lg border border-slate-300 px-3 py-2">
+      {% for v, l in audiences %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+    </select>
+    <div class="grid grid-cols-2 gap-2">
+      <select name="district_code" class="rounded-lg border border-slate-300 px-3 py-2">
+        <option value="">Any District</option>
+        {% for d in districts %}<option value="{{ d.code }}">{{ d.name_en }}</option>{% endfor %}
+      </select>
+      <select name="blood_group" class="rounded-lg border border-slate-300 px-3 py-2">
+        <option value="">Any Blood Group</option>
+        {% for v, l in blood_groups %}<option value="{{ v }}">{{ l }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="md:col-span-2"><button class="px-5 py-2.5 rounded-lg bg-[#C62828] text-white font-semibold">Send Broadcast</button></div>
+  </form>
+</div>
+
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+  <table class="min-w-full text-sm divide-y divide-slate-200">
+    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+      <tr><th class="px-4 py-3 text-left">Title</th><th class="px-4 py-3 text-left">Audience</th><th class="px-4 py-3 text-left">Sent</th><th class="px-4 py-3 text-left">Date</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for b in broadcasts %}
+      <tr>
+        <td class="px-4 py-3 font-semibold">{{ b.title }}</td>
+        <td class="px-4 py-3 text-xs">{{ b.get_audience_display }}</td>
+        <td class="px-4 py-3 font-semibold">{{ b.sent_count }}</td>
+        <td class="px-4 py-3 text-xs text-slate-500">{{ b.created_at }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="4" class="px-4 py-6 text-center text-slate-500">No broadcasts sent yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

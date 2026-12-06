@@ -1,0 +1,56 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Users & Donors – Superadmin{% endblock %}
+{% block page_title %}Users &amp; Blood Donors{% endblock %}
+{% block content %}
+<form method="get" class="flex flex-wrap items-center gap-2">
+  <input name="q" value="{{ q }}" placeholder="Search name, phone, email..." class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white w-64" />
+  <select name="role" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+    <option value="">All Roles</option>
+    {% for val, lbl in roles %}<option value="{{ val }}" {% if selected_role == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+  </select>
+  <button class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">Filter</button>
+</form>
+
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+  <table class="min-w-full text-sm divide-y divide-slate-200">
+    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+      <tr>
+        <th class="px-4 py-3 text-left">User</th>
+        <th class="px-4 py-3 text-left">Phone</th>
+        <th class="px-4 py-3 text-left">Role</th>
+        <th class="px-4 py-3 text-left">Donor</th>
+        <th class="px-4 py-3 text-left">Flags</th>
+        <th class="px-4 py-3 text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for row in user_rows %}
+      <tr>
+        <td class="px-4 py-3"><div class="font-semibold">{{ row.user.full_name|default:"(No name)" }}</div><div class="text-xs text-slate-500">{{ row.user.email|default:"" }}</div></td>
+        <td class="px-4 py-3 font-mono text-xs">
+          {{ row.display_phone }}
+          {% if not row.revealed and row.user.phone %}<a href="?reveal={{ row.user.id }}&q={{ q }}&role={{ selected_role }}" class="ml-1 text-[#1565C0] underline">Reveal</a>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-xs font-semibold">{{ row.user.get_role_display }}</td>
+        <td class="px-4 py-3 text-xs">{% if row.user.is_donor %}<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 font-semibold">{{ row.user.donor_profile.get_blood_group_display }}</span>{% else %}—{% endif %}</td>
+        <td class="px-4 py-3 text-xs">
+          {% if not row.user.is_active %}<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700">Blocked</span>{% endif %}
+          {% if row.user.is_sos_blocked %}<span class="px-2 py-0.5 rounded bg-red-200 text-red-900">SOS Blocked</span>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="toggle_sos_block" /><button class="px-2 py-1 rounded border text-xs">{% if row.user.is_sos_blocked %}Unblock SOS{% else %}Block SOS{% endif %}</button></form>
+          {% if row.user.id != request.user.id %}
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="toggle_active" /><button class="px-2 py-1 rounded border text-xs">{% if row.user.is_active %}Suspend{% else %}Activate{% endif %}</button></form>
+          {% endif %}
+          {% if row.user.is_donor %}
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="verify_donor" /><button class="px-2 py-1 rounded border border-emerald-300 text-emerald-800 text-xs">{% if row.user.donor_profile.is_verified %}Unverify Donor{% else %}Verify Donor{% endif %}</button></form>
+          {% endif %}
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No users found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

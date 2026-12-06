@@ -1,0 +1,30 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Reports & Audit Log – Superadmin{% endblock %}
+{% block page_title %}Reports, CSV Exports &amp; Audit Log{% endblock %}
+{% block content %}
+<div class="flex flex-wrap gap-3">
+  <a href="/dashboard/admin/reports/export/sos/" class="px-4 py-2 rounded-lg bg-[#C62828] text-white text-sm font-semibold">Export SOS CSV</a>
+  <a href="/dashboard/admin/reports/export/trips/" class="px-4 py-2 rounded-lg bg-[#EF6C00] text-white text-sm font-semibold">Export Trips CSV</a>
+  <a href="/dashboard/admin/reports/export/blood/" class="px-4 py-2 rounded-lg bg-[#B71C1C] text-white text-sm font-semibold">Export Blood Requests CSV</a>
+</div>
+
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+  <div class="px-5 py-3.5 border-b border-slate-100 font-bold text-sm">Immutable Audit Log</div>
+  <table class="min-w-full text-xs divide-y divide-slate-200">
+    <thead class="bg-slate-50 uppercase text-slate-500">
+      <tr><th class="px-4 py-2.5 text-left">Time</th><th class="px-4 py-2.5 text-left">Actor</th><th class="px-4 py-2.5 text-left">Action</th><th class="px-4 py-2.5 text-left">Target</th><th class="px-4 py-2.5 text-left">IP</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for log in audit_logs %}
+      <tr>
+        <td class="px-4 py-2 text-slate-500">{{ log.created_at }}</td>
+        <td class="px-4 py-2 font-semibold">{{ log.actor|default:"System" }}</td>
+        <td class="px-4 py-2 font-mono text-[#1565C0]">{{ log.action }}</td>
+        <td class="px-4 py-2">{{ log.target_type }} ({{ log.target_id }})</td>
+        <td class="px-4 py-2 font-mono">{{ log.ip_address|default:"—" }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="5" class="px-4 py-6 text-center text-slate-500">No audit entries yet.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

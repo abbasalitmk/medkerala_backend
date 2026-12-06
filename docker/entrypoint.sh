@@ -15,4 +15,20 @@ if [ "${RUN_MIGRATIONS:-0}" = "1" ]; then
   python manage.py migrate --noinput
 fi
 
+if [ "${RUN_COLLECTSTATIC:-0}" = "1" ]; then
+  python manage.py collectstatic --noinput
+fi
+
+if [ "${RUN_SEED:-0}" = "1" ]; then
+  python manage.py loaddata districts facilities specialties emergency_types helplines
+  if [ -f "fixtures/sample_hospitals.csv" ]; then
+    python manage.py import_hospitals fixtures/sample_hospitals.csv --verify
+  fi
+  python manage.py seed_demo_ambulances
+fi
+
+if [ -n "${SUPERUSER_PASSWORD:-}" ]; then
+  python manage.py ensure_superuser
+fi
+
 exec "$@"

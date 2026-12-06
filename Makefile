@@ -24,9 +24,10 @@ makemigrations:
 	$(MANAGE) makemigrations
 
 seed:
-	$(MANAGE) loaddata districts || true
-	$(MANAGE) loaddata facilities || true
-	$(MANAGE) loaddata specialties || true
+	$(MANAGE) loaddata districts
+	$(MANAGE) loaddata facilities
+	$(MANAGE) loaddata specialties
+	$(MANAGE) import_hospitals fixtures/sample_hospitals.csv --verify
 	$(MANAGE) loaddata emergency_types || true
 	$(MANAGE) loaddata helplines || true
 

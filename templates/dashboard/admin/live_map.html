@@ -1,0 +1,29 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Live Operations Map – Superadmin{% endblock %}
+{% block page_title %}Live Operations Map{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 p-4 shadow-sm space-y-3">
+  <div class="flex flex-wrap gap-4 text-xs font-semibold">
+    <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-red-600 inline-block"></span> Active SOS</span>
+    <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-orange-500 inline-block"></span> Ambulances</span>
+    <span class="flex items-center gap-1.5"><span class="h-3 w-3 rounded-full bg-blue-600 inline-block"></span> Verified Hospitals</span>
+  </div>
+  <div id="ops-map" class="w-full h-[540px] rounded-xl overflow-hidden border border-slate-200"></div>
+</div>
+{% endblock %}
+{% block page_js %}
+<script>
+  const data = {{ map_data_json|safe }};
+  const map = L.map('ops-map').setView([10.5276, 76.2144], 8);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { attribution: '© OpenStreetMap' }).addTo(map);
+  data.hospitals.forEach(h => {
+    L.circleMarker([h.lat, h.lng], { radius: 5, color: '#1565C0', fillOpacity: 0.7 }).bindPopup(`<b>Hospital:</b> ${h.name}`).addTo(map);
+  });
+  data.ambulances.forEach(a => {
+    L.circleMarker([a.lat, a.lng], { radius: 7, color: '#EF6C00', fillOpacity: 0.9 }).bindPopup(`<b>Ambulance:</b> ${a.reg} (${a.status})`).addTo(map);
+  });
+  data.sos.forEach(s => {
+    L.circleMarker([s.lat, s.lng], { radius: 9, color: '#C62828', fillOpacity: 0.95 }).bindPopup(`<b>SOS:</b> ${s.name} (${s.status})<br>${s.address}`).addTo(map);
+  });
+</script>
+{% endblock %}

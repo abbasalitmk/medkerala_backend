@@ -1,0 +1,22 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Trips – {{ provider.name }}{% endblock %}
+{% block page_title %}Provider Trips{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+  <table class="min-w-full text-sm divide-y divide-slate-200">
+    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+      <tr><th class="px-4 py-3 text-left">Ambulance</th><th class="px-4 py-3 text-left">Pickup</th><th class="px-4 py-3 text-left">Status</th><th class="px-4 py-3 text-left">Rating</th></tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for t in trips %}
+      <tr>
+        <td class="px-4 py-3 font-semibold">{{ t.ambulance.registration_number }}</td>
+        <td class="px-4 py-3 text-xs">{{ t.pickup_address }}</td>
+        <td class="px-4 py-3 text-xs">{{ t.get_status_display }}</td>
+        <td class="px-4 py-3 text-xs">{{ t.rating|default:"—" }}</td>
+      </tr>
+      {% empty %}<tr><td colspan="4" class="px-4 py-8 text-center text-slate-500">No trips recorded.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

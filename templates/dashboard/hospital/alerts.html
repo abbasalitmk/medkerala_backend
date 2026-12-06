@@ -1,0 +1,47 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}SOS Alert Inbox – {{ hospital.name_en }}{% endblock %}
+{% block page_title %}Realtime SOS Alert Inbox{% endblock %}
+{% block content %}
+<div class="flex items-center justify-between">
+  <div class="text-sm text-slate-600">Incoming emergency alerts routed to <strong>{{ hospital.name_en }}</strong></div>
+  <button type="button" onclick="localStorage.setItem('mk_sound_alerts','1'); alert('Sound alerts enabled');"
+          class="px-3.5 py-2 rounded-lg bg-[#C62828] text-white text-xs font-semibold">Enable Sound Alerts</button>
+</div>
+<div class="space-y-3">
+  {% for a in alerts %}
+  <div class="bg-white rounded-xl border {% if a.status == 'sent' %}border-red-400 ring-2 ring-red-100{% else %}border-slate-200{% endif %} p-5 shadow-sm flex flex-wrap items-center justify-between gap-4">
+    <div class="space-y-1 text-sm">
+      <div class="flex items-center gap-2">
+        <span class="font-bold text-[#C62828]">{{ a.emergency.emergency_type.name_en }}</span>
+        <span class="px-2 py-0.5 rounded-full text-xs font-semibold bg-slate-100">{{ a.status }}</span>
+        <span class="text-xs text-slate-500">{{ a.distance_km }} km away</span>
+      </div>
+      <div class="text-xs text-slate-600">{{ a.emergency.address|default:"Pinned location" }} · Caller: {{ a.emergency.user.full_name|default:a.emergency.user.phone }} ({{ a.emergency.user.phone }})</div>
+      {% if a.response_note %}<div class="text-xs text-emerald-700 font-medium">Note: {{ a.response_note }}</div>{% endif %}
+    </div>
+    {% if a.status == 'sent' or a.status == 'seen' %}
+    <div class="flex items-center gap-2">
+      <form method="post" class="flex items-center gap-2">
+        {% csrf_token %}
+        <input type="hidden" name="alert_id" value="{{ a.id }}" />
+        <input name="note" placeholder="ER note (e.g. ASV ready)" class="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+        <button name="action" value="accept" class="px-3.5 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-semibold">Accept</button>
+        <button name="action" value="decline" class="px-3.5 py-1.5 rounded-lg bg-slate-200 text-slate-800 text-xs font-semibold">Decline</button>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+  {% empty %}
+  <div class="bg-white rounded-xl border border-slate-200 p-8 text-center text-sm text-slate-500">No SOS alerts received yet.</div>
+  {% endfor %}
+</div>
+{% endblock %}
+{% block page_js %}
+<script>
+  window.addEventListener("mk:ws", function (e) {
+    if (e.detail && (e.detail.type === "emergency.alert.new" || e.detail.type === "emergency.alert.updated")) {
+      window.location.reload();
+    }
+  });
+</script>
+{% endblock %}

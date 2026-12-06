@@ -172,10 +172,17 @@ STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 
+FIXTURE_DIRS = [BASE_DIR / "fixtures"]
+
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+AUTH_USER_MODEL = "accounts.User"
+AUTHENTICATION_BACKENDS = [
+    "apps.accounts.backends.EmailOrPhoneBackend",
+    "django.contrib.auth.backends.ModelBackend",
+]
 
 # CORS & CSRF
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
@@ -242,4 +249,12 @@ MIN_SUPPORTED_VERSION = {
 LATEST_VERSION = {
     "android": env.str("LATEST_VERSION_ANDROID", default="1.0.0"),
     "ios": env.str("LATEST_VERSION_IOS", default="1.0.0"),
+}
+
+DONOR_RULES = {
+    "MIN_AGE": 18,
+    "MAX_AGE": 65,
+    "MIN_WEIGHT_KG": 45.0,
+    "MALE_INTERVAL_DAYS": 90,
+    "DEFAULT_INTERVAL_DAYS": 120,
 }

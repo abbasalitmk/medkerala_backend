@@ -1,0 +1,98 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Superadmin Overview – Med Kerala{% endblock %}
+{% block page_title %}Superadmin Overview{% endblock %}
+{% block content %}
+<div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">Active SOS Alerts</div>
+    <div class="mt-2 text-3xl font-bold text-[#C62828]">{{ kpis.active_sos }}</div>
+    <div class="mt-1 text-xs text-slate-500">Realtime monitored</div>
+  </div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">Ambulances Online</div>
+    <div class="mt-2 text-3xl font-bold text-[#EF6C00]">{{ kpis.ambulances_online }}</div>
+    <div class="mt-1 text-xs text-slate-500">{{ kpis.trips_today }} trips today · {{ kpis.providers_total }} providers</div>
+  </div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">Open Blood Requests</div>
+    <div class="mt-2 text-3xl font-bold text-[#B71C1C]">{{ kpis.open_blood_requests }}</div>
+    <div class="mt-1 text-xs text-slate-500">{{ kpis.donors_total }} registered donors</div>
+  </div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <div class="text-xs font-semibold uppercase text-slate-500">Verified Hospitals</div>
+    <div class="mt-2 text-3xl font-bold text-[#1565C0]">{{ kpis.hospitals_verified }}</div>
+    <div class="mt-1 text-xs text-slate-500">{{ kpis.hospitals_pending }} pending verification · {{ kpis.users_total }} users</div>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <h2 class="text-sm font-bold text-slate-800 mb-4">Verified Hospitals by District</h2>
+    <canvas id="districtsChart" height="160"></canvas>
+  </div>
+  <div class="bg-white rounded-xl p-5 border border-slate-200 shadow-sm">
+    <h2 class="text-sm font-bold text-slate-800 mb-4">Registered Blood Donors by Group</h2>
+    <canvas id="donorsChart" height="160"></canvas>
+  </div>
+</div>
+
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+      <h2 class="text-sm font-bold text-slate-800">Recent SOS Alerts</h2>
+      <a href="/dashboard/admin/monitor/" class="text-xs font-semibold text-[#C62828] hover:underline">Open Monitor →</a>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for sos in recent_sos %}
+      <div class="px-5 py-3 flex items-center justify-between text-sm">
+        <div>
+          <div class="font-semibold text-slate-900">{{ sos.emergency_type.name_en }}</div>
+          <div class="text-xs text-slate-500">{{ sos.address|default:"Location pinned" }} · {{ sos.created_at|timesince }} ago</div>
+        </div>
+        <span class="px-2.5 py-1 rounded-full text-xs font-semibold {% if sos.status == 'active' %}bg-red-100 text-red-800{% elif sos.status == 'acknowledged' %}bg-emerald-100 text-emerald-800{% else %}bg-slate-100 text-slate-700{% endif %}">
+          {{ sos.status }}
+        </span>
+      </div>
+      {% empty %}
+      <div class="px-5 py-6 text-sm text-slate-500 text-center">No SOS alerts yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+    <div class="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
+      <h2 class="text-sm font-bold text-slate-800">Recent Audit Activity</h2>
+      <a href="/dashboard/admin/reports/" class="text-xs font-semibold text-[#1565C0] hover:underline">View Audit Log →</a>
+    </div>
+    <div class="divide-y divide-slate-100">
+      {% for entry in recent_audits %}
+      <div class="px-5 py-3 text-sm flex items-center justify-between">
+        <div>
+          <span class="font-semibold text-slate-800">{{ entry.action }}</span>
+          <span class="text-xs text-slate-500">on {{ entry.target_type }}</span>
+          <div class="text-xs text-slate-400">by {{ entry.actor|default:"System" }} · {{ entry.created_at|timesince }} ago</div>
+        </div>
+      </div>
+      {% empty %}
+      <div class="px-5 py-6 text-sm text-slate-500 text-center">No audit entries yet.</div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}
+{% block page_js %}
+<script>
+  const distData = {{ districts_chart_json|safe }};
+  new Chart(document.getElementById('districtsChart'), {
+    type: 'bar',
+    data: { labels: distData.labels, datasets: [{ label: 'Hospitals', data: distData.values, backgroundColor: '#1565C0', borderRadius: 6 }] },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+  const donorData = {{ donors_chart_json|safe }};
+  new Chart(document.getElementById('donorsChart'), {
+    type: 'bar',
+    data: { labels: donorData.labels, datasets: [{ label: 'Donors', data: donorData.values, backgroundColor: '#B71C1C', borderRadius: 6 }] },
+    options: { plugins: { legend: { display: false } }, scales: { y: { beginAtZero: true, ticks: { precision: 0 } } } }
+  });
+</script>
+{% endblock %}

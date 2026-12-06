@@ -1,0 +1,26 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}CSV Import – Hospitals{% endblock %}
+{% block page_title %}Hospital CSV Bulk Import{% endblock %}
+{% block content %}
+<div class="bg-white rounded-xl border border-slate-200 p-6 shadow-sm space-y-4">
+  <p class="text-sm text-slate-600">Upload a CSV matching <code>fixtures/sample_hospitals.csv</code> columns. Run a dry-run preview first or import directly.</p>
+  <form method="post" enctype="multipart/form-data" class="space-y-4 text-sm">
+    {% csrf_token %}
+    <input type="file" name="csv_file" accept=".csv" required class="block w-full text-sm border border-slate-300 rounded-lg p-2" />
+    <div class="flex items-center gap-6">
+      <label class="flex items-center gap-2"><input type="checkbox" name="verify" checked /> Auto-verify imported hospitals</label>
+      <label class="flex items-center gap-2"><input type="checkbox" name="dry_run" value="1" /> Dry-run preview only</label>
+    </div>
+    <button type="submit" class="px-5 py-2.5 rounded-lg bg-[#1565C0] text-white font-semibold">Run Import</button>
+  </form>
+
+  {% if result %}
+  <div class="pt-4 border-t border-slate-200 space-y-2 text-sm">
+    <div class="font-bold">Result (dry_run={{ result.dry_run }}): Created {{ result.created }} · Updated {{ result.updated }} · Errors {{ result.errors|length }}</div>
+    {% for err in result.errors %}
+      <div class="text-xs text-red-700">Row {{ err.row }}: {{ err.error }}</div>
+    {% endfor %}
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Facilities – {{ hospital.name_en }}{% endblock %}
+{% block page_title %}Facilities &amp; Antidote Stock{% endblock %}
+{% block content %}
+<form method="post" class="space-y-4">
+  {% csrf_token %}
+  <div class="bg-white rounded-xl border border-slate-200 shadow-sm divide-y divide-slate-100">
+    {% for row in facility_rows %}
+    <div class="p-4 flex flex-wrap items-center justify-between gap-3 text-sm">
+      <label class="flex items-center gap-3 min-w-[240px]">
+        <input type="checkbox" name="avail_{{ row.facility.code }}" {% if row.is_available %}checked{% endif %} class="h-4 w-4" />
+        <span><strong>{{ row.facility.name_en }}</strong> <span class="text-xs text-slate-500">({{ row.facility.code }})</span></span>
+      </label>
+      <div class="flex items-center gap-2">
+        {% if row.facility.is_stock_tracked %}
+        <input type="number" min="0" name="qty_{{ row.facility.code }}" value="{{ row.quantity }}" placeholder="Qty (vials)" class="w-28 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+        {% endif %}
+        <input name="notes_{{ row.facility.code }}" value="{{ row.notes }}" placeholder="Notes" class="w-48 rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs" />
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  <button class="px-6 py-2.5 rounded-xl bg-[#1565C0] text-white font-semibold text-sm">Save &amp; Mark Verified Now</button>
+</form>
+{% endblock %}

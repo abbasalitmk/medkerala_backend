@@ -1,0 +1,124 @@
+services:
+  db:
+    image: postgis/postgis:16-3.4-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-medkerala}
+      POSTGRES_USER: ${POSTGRES_USER:-medkerala}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-medkerala} -d ${POSTGRES_DB:-medkerala}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "128mb", "--maxmemory-policy", "allkeys-lru"]
+    volumes:
+      - redisdata:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+  web:
+    build: .
+    container_name: medkerala-web
+    restart: unless-stopped
+    command: ["daphne", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      RUN_MIGRATIONS: "1"
+      RUN_COLLECTSTATIC: "1"
+      RUN_SEED: ${RUN_SEED:-1}
+    volumes:
+      - staticfiles:/app/staticfiles
+      - media:/app/media
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks:
+      internal:
+      proxy:
+        aliases:
+          - medkerala-web
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; req=urllib.request.Request('http://127.0.0.1:8000/api/v1/health/', headers={'Host':'medkerala.abbasali.cloud','X-Forwarded-Proto':'https'}); urllib.request.urlopen(req, timeout=5)",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  worker:
+    build: .
+    container_name: medkerala-worker
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "worker", "-l", "info", "--concurrency=2"]
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      RUN_MIGRATIONS: "0"
+      RUN_COLLECTSTATIC: "0"
+      RUN_SEED: "0"
+      SUPERUSER_PASSWORD: ""
+    volumes:
+      - media:/app/media
+    networks:
+      - internal
+    depends_on:
+      web:
+        condition: service_healthy
+
+  beat:
+    build: .
+    container_name: medkerala-beat
+    restart: unless-stopped
+    command: ["celery", "-A", "config", "beat", "-l", "info", "--scheduler", "django_celery_beat.schedulers:DatabaseScheduler"]
+    env_file:
+      - .env
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.prod
+      RUN_MIGRATIONS: "0"
+      RUN_COLLECTSTATIC: "0"
+      RUN_SEED: "0"
+      SUPERUSER_PASSWORD: ""
+    networks:
+      - internal
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
+  staticfiles:
+  media:
+
+networks:
+  internal:
+    driver: bridge
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-tradeforger_tf-network}

@@ -20,7 +20,9 @@ RUN pip install --upgrade pip && pip install -r requirements/prod.txt
 RUN addgroup --system app && adduser --system --ingroup app app
 
 COPY . .
-RUN chmod +x /app/docker/entrypoint.sh && chown -R app:app /app
+RUN mkdir -p /app/staticfiles /app/media \
+    && chmod +x /app/docker/entrypoint.sh \
+    && chown -R app:app /app
 
 USER app
 
