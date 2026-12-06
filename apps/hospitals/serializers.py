@@ -257,3 +257,31 @@ class BloodStockInputSerializer(serializers.Serializer):
     blood_group = BloodGroupField()
     component = serializers.ChoiceField(choices=BloodStock.Component.choices)
     units = serializers.IntegerField(min_value=0)
+
+
+class HospitalRegisterSerializer(serializers.Serializer):
+    name_en = serializers.CharField(max_length=200)
+    name_ml = serializers.CharField(max_length=200, required=False, allow_blank=True)
+    hospital_type = serializers.ChoiceField(
+        choices=Hospital.HospitalType.choices,
+        default=Hospital.HospitalType.PRIVATE,
+    )
+    ownership = serializers.ChoiceField(
+        choices=Hospital.Ownership.choices,
+        default=Hospital.Ownership.PRIVATE,
+    )
+    district_code = serializers.CharField(max_length=8)
+    address_line = serializers.CharField(max_length=255)
+    locality = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    pincode = serializers.CharField(max_length=6, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=16, validators=[validate_in_phone])
+    emergency_phone = serializers.CharField(max_length=16, required=False, allow_blank=True)
+    email = serializers.EmailField(required=False, allow_blank=True)
+    location = LocationField(required=False)
+    is_24x7 = serializers.BooleanField(default=True)
+    has_emergency_dept = serializers.BooleanField(default=True)
+    facility_codes = serializers.ListField(
+        child=serializers.CharField(max_length=32),
+        required=False,
+        default=list,
+    )

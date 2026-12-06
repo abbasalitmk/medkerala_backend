@@ -21,6 +21,7 @@ from apps.accounts.serializers import (
     MeUpdateSerializer,
     NotificationPreferenceSerializer,
     PasswordLoginSerializer,
+    RegisterUserSerializer,
 )
 from apps.core.throttles import AuthThrottle, DevOtpThrottle
 
@@ -121,6 +122,33 @@ class PasswordLoginView(APIView):
                 "is_new_user": False,
                 "user": MeSerializer(user, context={"request": request}).data,
             }
+        )
+
+
+class RegisterUserView(APIView):
+    """Self-registration endpoint for citizens (SimpleJWT)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        tags=["Auth"],
+        summary="Register a new citizen user account (SimpleJWT)",
+        request=RegisterUserSerializer,
+        responses={201: AuthResponseSerializer},
+    )
+    def post(self, request):
+        serializer = RegisterUserSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, tokens = services.register_user(serializer.validated_data)
+        return Response(
+            {
+                **tokens,
+                "is_new_user": True,
+                "user": MeSerializer(user, context={"request": request}).data,
+            },
+            status=status.HTTP_201_CREATED,
         )
 
 

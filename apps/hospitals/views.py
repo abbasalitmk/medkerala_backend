@@ -12,7 +12,13 @@ from apps.core.exceptions import DomainError
 from apps.core.geo import parse_location_query
 from apps.core.permissions import HospitalStaffObjectPermission
 from apps.hospitals import selectors, services
-from apps.hospitals.models import Facility, Hospital, HospitalStaff, Specialty
+from apps.hospitals.models import (
+    Facility,
+    Hospital,
+    HospitalFacility,
+    HospitalStaff,
+    Specialty,
+)
 from apps.hospitals.serializers import (
     BedAvailabilitySerializer,
     BedInputSerializer,
@@ -24,6 +30,7 @@ from apps.hospitals.serializers import (
     HospitalDetailSerializer,
     HospitalFacilityReadSerializer,
     HospitalListSerializer,
+    HospitalRegisterSerializer,
     HospitalUpdateSerializer,
     SpecialtySerializer,
 )
@@ -218,3 +225,73 @@ class BloodBankListView(ListAPIView):
     @extend_schema(tags=["Hospitals"], summary="List blood banks and stock")
     def get(self, request, *args, **kwargs):
         return super().get(request, *args, **kwargs)
+
+
+class HospitalRegisterView(APIView):
+    """Self-onboarding endpoint for hospitals (pending Superadmin verification)."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_scope = "anon"
+
+    @extend_schema(
+        tags=["Hospitals"],
+        summary="Submit a hospital registration for Superadmin verification",
+        request=HospitalRegisterSerializer,
+        responses={201: HospitalDetailSerializer},
+    )
+    def post(self, request):
+        from django.contrib.gis.geos import Point
+
+        from apps.locations.models import District
+
+        serializer = HospitalRegisterSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        data = serializer.validated_data
+
+        district = District.objects.filter(code=data["district_code"].upper()).first()
+        if district is None:
+            raise DomainError(
+                "VALIDATION_ERROR",
+                "Invalid Kerala district code.",
+                status.HTTP_400_BAD_REQUEST,
+                {"district_code": ["District not found."]},
+            )
+
+        point = data.get("location") or district.center or Point(76.2673, 9.9816, srid=4326)
+        hospital = Hospital.objects.create(
+            name_en=data["name_en"].strip(),
+            name_ml=(data.get("name_ml") or "").strip(),
+            hospital_type=data["hospital_type"],
+            ownership=data["ownership"],
+            district=district,
+            address_line=data["address_line"].strip(),
+            locality=(data.get("locality") or "").strip(),
+            pincode=(data.get("pincode") or "").strip(),
+            location=point,
+            phone=data["phone"].strip(),
+            emergency_phone=(data.get("emergency_phone") or "").strip(),
+            email=(data.get("email") or "").strip(),
+            is_24x7=data["is_24x7"],
+            has_emergency_dept=data["has_emergency_dept"],
+            is_verified=False,
+            is_active=True,
+            source=Hospital.Source.HOSPITAL_PORTAL,
+        )
+
+        codes = [c.strip().upper() for c in data.get("facility_codes", []) if c.strip()]
+        if codes:
+            for fac in Facility.objects.filter(code__in=codes):
+                HospitalFacility.objects.update_or_create(
+                    hospital=hospital,
+                    facility=fac,
+                    defaults={"is_available": True},
+                )
+
+        return Response(
+            {
+                "status": "pending_verification",
+                "hospital": HospitalDetailSerializer(hospital, context={"request": request}).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )

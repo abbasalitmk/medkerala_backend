@@ -149,6 +149,49 @@ def authenticate_password(identifier: str, password: str) -> tuple[User, dict[st
     return user, issue_jwt_pair(user)
 
 
+def register_user(validated_data: dict) -> tuple[User, dict[str, str]]:
+    """Register a new citizen account with phone/email + password and issue SimpleJWT tokens."""
+    from apps.locations.models import District
+
+    phone = validated_data["phone"].strip()
+    email = (validated_data.get("email") or "").strip() or None
+    if User.objects.filter(phone=phone).exists():
+        raise DomainError(
+            "DUPLICATE",
+            "An account with this phone number already exists.",
+            status.HTTP_409_CONFLICT,
+            {"phone": ["Phone number already registered."]},
+        )
+    if email and User.objects.filter(email__iexact=email).exists():
+        raise DomainError(
+            "DUPLICATE",
+            "An account with this email already exists.",
+            status.HTTP_409_CONFLICT,
+            {"email": ["Email already registered."]},
+        )
+
+    district = None
+    district_code = (validated_data.get("district_code") or "").strip().upper()
+    if district_code:
+        district = District.objects.filter(code=district_code).first()
+
+    with transaction.atomic():
+        user = User.objects.create_user(
+            phone=phone,
+            email=email,
+            password=validated_data["password"],
+            full_name=validated_data["full_name"].strip(),
+            district=district,
+            preferred_language=validated_data.get("preferred_language", User.Language.EN),
+            role=User.Role.CITIZEN,
+            is_phone_verified=True,
+            last_login=timezone.now(),
+        )
+        get_or_create_notification_preference(user)
+        tokens = issue_jwt_pair(user)
+    return user, tokens
+
+
 def logout_user(user: User, refresh_token: str | None, fcm_token: str | None = None) -> None:
     """Blacklist refresh token and deactivate associated FCM device token."""
     if refresh_token:

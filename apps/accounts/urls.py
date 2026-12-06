@@ -16,6 +16,7 @@ from apps.accounts.views import (
     MeNotificationPreferenceView,
     MeView,
     PasswordLoginView,
+    RegisterUserView,
 )
 
 router = DefaultRouter()
@@ -24,6 +25,7 @@ router.register("me/emergency-contacts", EmergencyContactViewSet, basename="emer
 urlpatterns = [
     path("auth/firebase/", FirebaseLoginView.as_view(), name="auth-firebase"),
     path("auth/login/", PasswordLoginView.as_view(), name="auth-password-login"),
+    path("auth/register/", RegisterUserView.as_view(), name="auth-register"),
     path("auth/token/refresh/", TokenRefreshView.as_view(), name="auth-token-refresh"),
     path("auth/logout/", LogoutView.as_view(), name="auth-logout"),
     path("me/", MeView.as_view(), name="me"),

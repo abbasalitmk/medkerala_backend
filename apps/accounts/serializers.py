@@ -118,6 +118,17 @@ class PasswordLoginSerializer(serializers.Serializer):
     password = serializers.CharField(write_only=True)
 
 
+class RegisterUserSerializer(serializers.Serializer):
+    full_name = serializers.CharField(max_length=120)
+    phone = serializers.CharField(validators=[validate_in_phone])
+    email = serializers.EmailField(required=False, allow_blank=True, allow_null=True)
+    password = serializers.CharField(min_length=8, write_only=True)
+    district_code = serializers.CharField(max_length=8, required=False, allow_blank=True)
+    preferred_language = serializers.ChoiceField(
+        choices=User.Language.choices, default=User.Language.EN, required=False
+    )
+
+
 class AuthResponseSerializer(serializers.Serializer):
     access = serializers.CharField()
     refresh = serializers.CharField()
