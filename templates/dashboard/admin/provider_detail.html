@@ -1,0 +1,191 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}{{ provider.name }} – Superadmin{% endblock %}
+{% block page_title %}Ambulance Provider Details &amp; Edit{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <a href="/dashboard/admin/providers/" class="text-xs text-slate-500 hover:text-slate-900">&larr; Back to Ambulance Providers</a>
+    <h2 class="text-xl font-bold text-slate-900 mt-1">{{ provider.name }}</h2>
+    <p class="text-xs text-slate-500">{{ provider.get_provider_type_display }} · {{ provider.district.name_en }} · {{ provider.phone }}</p>
+  </div>
+  <div class="flex items-center gap-2">
+    {% if provider.is_verified %}<span class="px-3 py-1 rounded-full text-xs bg-emerald-100 text-emerald-800 font-semibold">Verified</span>{% else %}<span class="px-3 py-1 rounded-full text-xs bg-amber-100 text-amber-800 font-semibold">Pending</span>{% endif %}
+    {% if provider.is_active %}<span class="px-3 py-1 rounded-full text-xs bg-blue-100 text-blue-800 font-semibold">Active</span>{% else %}<span class="px-3 py-1 rounded-full text-xs bg-slate-200 text-slate-700 font-semibold">Suspended</span>{% endif %}
+  </div>
+</div>
+
+<!-- Stats -->
+<div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+  <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Total Fleet</div><div class="text-2xl font-bold mt-1">{{ stats.fleet_total }}</div></div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Online Ambulances</div><div class="text-2xl font-bold text-emerald-700 mt-1">{{ stats.fleet_online }}</div></div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Active Staff &amp; Drivers</div><div class="text-2xl font-bold text-blue-700 mt-1">{{ stats.staff_count }}</div></div>
+  <div class="bg-white rounded-xl border border-slate-200 p-4"><div class="text-xs text-slate-500">Total Trips</div><div class="text-2xl font-bold text-orange-700 mt-1">{{ stats.trips_total }}</div></div>
+</div>
+
+<!-- Edit Provider Profile -->
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <h3 class="font-bold text-sm text-slate-900 mb-4">Complete Provider Information (Edit)</h3>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="section" value="profile" />
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">Provider Name</label>
+      <input name="name" required value="{{ provider.name }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">Provider Type</label>
+      <select name="provider_type" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        {% for val, lbl in provider_types %}<option value="{{ val }}" {% if provider.provider_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">District</label>
+      <select name="district_code" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+        {% for d in districts %}<option value="{{ d.code }}" {% if provider.district.code == d.code %}selected{% endif %}>{{ d.name_en }}</option>{% endfor %}
+      </select>
+    </div>
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">Phone</label>
+      <input name="phone" required value="{{ provider.phone }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">Email</label>
+      <input name="email" type="email" value="{{ provider.email }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </div>
+    <div>
+      <label class="block text-xs text-slate-500 mb-1">License Number</label>
+      <input name="license_number" value="{{ provider.license_number }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </div>
+    <div class="md:col-span-3">
+      <label class="block text-xs text-slate-500 mb-1">Address</label>
+      <input name="address" required value="{{ provider.address }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+    </div>
+    <div class="md:col-span-3 flex items-center gap-6 pt-1">
+      <label class="flex items-center gap-1.5"><input type="checkbox" name="is_verified" {% if provider.is_verified %}checked{% endif %} /> Verified</label>
+      <label class="flex items-center gap-1.5"><input type="checkbox" name="is_active" {% if provider.is_active %}checked{% endif %} /> Active</label>
+      <button type="submit" class="ml-auto px-5 py-2 rounded-lg bg-[#EF6C00] text-white font-semibold hover:bg-orange-700">Save Provider Details</button>
+    </div>
+  </form>
+</div>
+
+<!-- Fleet Ambulances (View + Edit + Add) -->
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+  <div class="flex flex-wrap items-center justify-between gap-2">
+    <h3 class="font-bold text-sm text-slate-900">Fleet Ambulances ({{ ambulances|length }})</h3>
+  </div>
+  <form method="post" class="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+    {% csrf_token %}
+    <input type="hidden" name="section" value="add_ambulance" />
+    <input name="registration_number" required placeholder="Reg No (e.g. KL-07-AB-1234)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+    <select name="vehicle_type" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+      {% for val, lbl in vehicle_types %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+    </select>
+    <select name="driver_id" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+      <option value="">-- Assign Driver (optional) --</option>
+      {% for dr in drivers %}<option value="{{ dr.id }}">{{ dr.full_name|default:dr.phone }} ({{ dr.phone }})</option>{% endfor %}
+    </select>
+    <button type="submit" class="rounded bg-slate-900 text-white font-semibold py-1.5">+ Add Ambulance</button>
+  </form>
+
+  <div class="overflow-x-auto">
+    <table class="min-w-full text-xs divide-y divide-slate-200">
+      <thead class="bg-slate-50 uppercase text-slate-500">
+        <tr>
+          <th class="px-3 py-2 text-left">Registration</th>
+          <th class="px-3 py-2 text-left">Type</th>
+          <th class="px-3 py-2 text-left">Status</th>
+          <th class="px-3 py-2 text-left">Driver</th>
+          <th class="px-3 py-2 text-left">Flags</th>
+          <th class="px-3 py-2 text-right">Save</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        {% for amb in ambulances %}
+        <tr>
+          <form method="post">
+            {% csrf_token %}
+            <input type="hidden" name="section" value="update_ambulance" />
+            <input type="hidden" name="ambulance_id" value="{{ amb.id }}" />
+            <td class="px-3 py-2 font-mono font-bold">{{ amb.registration_number }}</td>
+            <td class="px-3 py-2">
+              <select name="vehicle_type" class="rounded border border-slate-300 px-2 py-1">
+                {% for val, lbl in vehicle_types %}<option value="{{ val }}" {% if amb.vehicle_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </td>
+            <td class="px-3 py-2">
+              <select name="status" class="rounded border border-slate-300 px-2 py-1">
+                {% for val, lbl in ambulance_statuses %}<option value="{{ val }}" {% if amb.status == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+              </select>
+            </td>
+            <td class="px-3 py-2">
+              <select name="driver_id" class="rounded border border-slate-300 px-2 py-1">
+                <option value="">Unassigned</option>
+                {% for dr in drivers %}<option value="{{ dr.id }}" {% if amb.driver_id == dr.id %}selected{% endif %}>{{ dr.full_name|default:dr.phone }}</option>{% endfor %}
+              </select>
+            </td>
+            <td class="px-3 py-2 space-x-2 whitespace-nowrap">
+              <label><input type="checkbox" name="is_verified" {% if amb.is_verified %}checked{% endif %} /> Ver</label>
+              <label><input type="checkbox" name="is_active" {% if amb.is_active %}checked{% endif %} /> Act</label>
+            </td>
+            <td class="px-3 py-2 text-right">
+              <button type="submit" class="px-3 py-1 rounded bg-[#1565C0] text-white font-semibold">Update</button>
+            </td>
+          </form>
+        </tr>
+        {% empty %}
+        <tr><td colspan="6" class="px-3 py-6 text-center text-slate-500">No ambulances in fleet yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Staff & Drivers + Recent Trips -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+    <h3 class="font-bold text-sm text-slate-900">Provider Staff &amp; Drivers ({{ staff_list|length }})</h3>
+    <form method="post" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="add_staff" />
+      <input name="staff_name" required placeholder="Full Name" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <input name="staff_phone" required placeholder="Phone (+91...)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <input name="staff_email" type="email" placeholder="Email" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <input name="staff_password" placeholder="Password (default Provider@123)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <select name="staff_role" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+        {% for val, lbl in staff_roles %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="rounded bg-slate-900 text-white font-semibold py-1.5">Assign Staff / Driver</button>
+    </form>
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for st in staff_list %}
+      <div class="py-2.5 flex items-center justify-between">
+        <div>
+          <div class="font-semibold">{{ st.user.full_name|default:st.user.phone }}</div>
+          <div class="text-slate-500">{{ st.user.phone|default:"" }} · {{ st.user.email|default:"" }} · {{ st.get_staff_role_display }}</div>
+        </div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="section" value="toggle_staff" /><input type="hidden" name="staff_id" value="{{ st.id }}" /><button class="px-2 py-1 rounded border text-xs">{% if st.is_active %}Active (Disable){% else %}Disabled (Enable){% endif %}</button></form>
+      </div>
+      {% empty %}
+      <p class="text-slate-500 py-2">No staff or drivers assigned yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <h3 class="font-bold text-sm text-slate-900 mb-3">Recent Fleet Trips</h3>
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for t in recent_trips %}
+      <div class="py-2.5 flex items-center justify-between">
+        <div>
+          <div class="font-semibold">{{ t.ambulance.registration_number|default:"Unassigned" }} · {{ t.vehicle_type|upper }}</div>
+          <div class="text-slate-500">{{ t.pickup_address|truncatechars:45 }} · {{ t.created_at|date:"d M H:i" }}</div>
+        </div>
+        <span class="px-2 py-0.5 rounded-full font-semibold bg-slate-100">{{ t.status }}</span>
+      </div>
+      {% empty %}
+      <p class="text-slate-500 py-2">No trips recorded for this provider yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

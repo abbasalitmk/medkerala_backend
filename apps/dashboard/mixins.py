@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.core.exceptions import PermissionDenied
 
@@ -48,6 +49,16 @@ class DashboardRoleMixin(LoginRequiredMixin):
         ctx = super().get_context_data(**kwargs)
         ctx["active_nav"] = self.active_nav
         ctx["portal_name"] = self.portal_name
+        ctx["map_tile_url"] = getattr(
+            settings,
+            "MAP_TILE_URL",
+            "https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+        )
+        ctx["map_tile_attribution"] = getattr(
+            settings,
+            "MAP_TILE_ATTRIBUTION",
+            "Tiles &copy; Esri &mdash; OpenStreetMap contributors",
+        )
         return ctx
 
 

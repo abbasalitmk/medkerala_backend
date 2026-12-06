@@ -234,6 +234,14 @@ PUBLIC_API_DOCS = env.bool("PUBLIC_API_DOCS", default=False)
 # Integrations & feature flags
 FIREBASE_CREDENTIALS_PATH = env.str("FIREBASE_CREDENTIALS_PATH", default="")
 GOOGLE_MAPS_SERVER_KEY = env.str("GOOGLE_MAPS_SERVER_KEY", default="")
+MAP_TILE_URL = env.str(
+    "MAP_TILE_URL",
+    default="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}",
+)
+MAP_TILE_ATTRIBUTION = env.str(
+    "MAP_TILE_ATTRIBUTION",
+    default="Tiles &copy; Esri &mdash; OpenStreetMap contributors",
+)
 SENTRY_DSN = env.str("SENTRY_DSN", default="")
 
 ENABLE_DEV_OTP = env.bool("ENABLE_DEV_OTP", default=False)

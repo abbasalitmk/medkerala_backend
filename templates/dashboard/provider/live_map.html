@@ -8,9 +8,8 @@
 <script>
   const fleet = {{ fleet_json|safe }};
   const map = L.map('fleet-map').setView([10.5276, 76.2144], 8);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    subdomains: 'abcd',
+  L.tileLayer('{{ map_tile_url }}', {
+    attribution: '{{ map_tile_attribution|safe }}',
     maxZoom: 19
   }).addTo(map);
   fleet.forEach(a => L.circleMarker([a.lat, a.lng], { radius: 8, color: '#EF6C00', fillOpacity: 0.9 }).bindPopup(`${a.reg} (${a.status})`).addTo(map));

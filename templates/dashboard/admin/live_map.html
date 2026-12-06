@@ -15,9 +15,8 @@
 <script>
   const data = {{ map_data_json|safe }};
   const map = L.map('ops-map').setView([10.5276, 76.2144], 8);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-    subdomains: 'abcd',
+  L.tileLayer('{{ map_tile_url }}', {
+    attribution: '{{ map_tile_attribution|safe }}',
     maxZoom: 19
   }).addTo(map);
   data.hospitals.forEach(h => {

@@ -13,7 +13,7 @@ from django.views import View
 from django.views.generic import TemplateView
 
 from apps.accounts.models import User
-from apps.ambulances.models import Ambulance, AmbulanceProvider, AmbulanceTrip
+from apps.ambulances.models import Ambulance, AmbulanceProvider, AmbulanceTrip, ProviderStaff
 from apps.ambulances.services import cancel_trip
 from apps.audit.models import AuditLog
 from apps.audit.services import log_action
@@ -25,7 +25,15 @@ from apps.donors.models import BloodRequest, DonorProfile
 from apps.donors.services import cancel_blood_request
 from apps.emergencies.models import EmergencyRequest, EmergencyType, Helpline
 from apps.emergencies.services import flag_sos_false, resolve_sos
-from apps.hospitals.models import Facility, Hospital, HospitalStaff, Specialty
+from apps.hospitals.models import (
+    BedAvailability,
+    BloodStock,
+    Facility,
+    Hospital,
+    HospitalFacility,
+    HospitalStaff,
+    Specialty,
+)
 from apps.hospitals.services import import_hospitals_from_csv
 from apps.locations.models import District
 from apps.notifications.models import Broadcast
@@ -171,6 +179,217 @@ class AdminHospitalCreateView(AdminRequiredMixin, View):
         except Exception as exc:
             messages.error(request, f"Could not create hospital: {exc}")
         return redirect("/dashboard/admin/hospitals/")
+
+
+class AdminHospitalDetailView(AdminRequiredMixin, TemplateView):
+    template_name = "dashboard/admin/hospital_detail.html"
+    active_nav = "hospitals"
+
+    def get_hospital(self):
+        return get_object_or_404(
+            Hospital.objects.select_related("district").prefetch_related(
+                "specialties",
+                "beds",
+                "blood_stock",
+                "hospital_facilities__facility",
+                "staff_members__user",
+            ),
+            pk=self.kwargs["pk"],
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        hosp = self.get_hospital()
+        beds_by_type = {b.bed_type: b for b in hosp.beds.all()}
+        bed_rows = [
+            {
+                "code": val,
+                "label": lbl,
+                "total": beds_by_type[val].total if val in beds_by_type else 0,
+                "available": beds_by_type[val].available if val in beds_by_type else 0,
+            }
+            for val, lbl in BedAvailability.BedType.choices
+        ]
+        fac_by_code = {hf.facility.code: hf for hf in hosp.hospital_facilities.all()}
+        facility_rows = [
+            {
+                "facility": fac,
+                "is_available": fac_by_code[fac.code].is_available
+                if fac.code in fac_by_code
+                else False,
+                "quantity": fac_by_code[fac.code].quantity
+                if fac.code in fac_by_code and fac_by_code[fac.code].quantity is not None
+                else "",
+                "notes": fac_by_code[fac.code].notes if fac.code in fac_by_code else "",
+            }
+            for fac in Facility.objects.all()
+        ]
+        stock_by_bg = {
+            s.blood_group: s.units
+            for s in hosp.blood_stock.filter(component=BloodStock.Component.WHOLE_BLOOD)
+        }
+        blood_rows = [
+            {
+                "code": bg,
+                "label": BLOOD_GROUP_DB_TO_DISPLAY.get(bg, bg),
+                "units": stock_by_bg.get(bg, 0),
+            }
+            for bg in BloodGroup.values
+        ]
+        ctx.update(
+            {
+                "hospital": hosp,
+                "lat": hosp.location.y if hosp.location else 9.9816,
+                "lng": hosp.location.x if hosp.location else 76.2673,
+                "districts": District.objects.all(),
+                "hospital_types": Hospital.HospitalType.choices,
+                "ownerships": Hospital.Ownership.choices,
+                "specialties": Specialty.objects.filter(is_active=True),
+                "selected_specialty_ids": set(hosp.specialties.values_list("id", flat=True)),
+                "bed_rows": bed_rows,
+                "facility_rows": facility_rows,
+                "blood_rows": blood_rows,
+                "staff_list": hosp.staff_members.select_related("user").all(),
+                "staff_roles": HospitalStaff.StaffRole.choices,
+                "recent_alerts": hosp.emergency_alerts.select_related(
+                    "emergency__emergency_type"
+                ).order_by("-created_at")[:10],
+            }
+        )
+        return ctx
+
+    def post(self, request, pk):
+        hosp = get_object_or_404(Hospital, pk=pk)
+        section = request.POST.get("section", "profile")
+
+        if section == "profile":
+            try:
+                district = get_object_or_404(District, code=request.POST["district_code"])
+                lat = float(request.POST["lat"])
+                lng = float(request.POST["lng"])
+                hosp.name_en = request.POST["name_en"].strip()
+                hosp.name_ml = (request.POST.get("name_ml") or "").strip()
+                hosp.hospital_type = request.POST.get("hospital_type", hosp.hospital_type)
+                hosp.ownership = request.POST.get("ownership", hosp.ownership)
+                hosp.district = district
+                hosp.address_line = request.POST.get("address_line", "").strip()
+                hosp.locality = request.POST.get("locality", "").strip()
+                hosp.pincode = request.POST.get("pincode", "").strip()[:6]
+                hosp.location = point_from_latlng(lat, lng)
+                hosp.phone = request.POST.get("phone", "").strip()
+                hosp.emergency_phone = request.POST.get("emergency_phone", "").strip()
+                hosp.email = (request.POST.get("email") or "").strip()
+                hosp.website = (request.POST.get("website") or "").strip()
+                hosp.is_24x7 = request.POST.get("is_24x7") == "on"
+                hosp.has_emergency_dept = request.POST.get("has_emergency_dept") == "on"
+                was_verified = hosp.is_verified
+                hosp.is_verified = request.POST.get("is_verified") == "on"
+                if hosp.is_verified and not was_verified:
+                    hosp.verified_by = request.user
+                    hosp.verified_at = timezone.now()
+                hosp.is_active = request.POST.get("is_active") == "on"
+                hosp.data_updated_at = timezone.now()
+                hosp.save()
+                spec_ids = request.POST.getlist("specialties")
+                hosp.specialties.set(Specialty.objects.filter(id__in=spec_ids))
+                log_action(request.user, "hospital.update", hosp, request=request)
+                messages.success(request, f"Updated hospital details for '{hosp.name_en}'.")
+            except Exception as exc:
+                messages.error(request, f"Could not update hospital: {exc}")
+
+        elif section == "beds":
+            for val, _ in BedAvailability.BedType.choices:
+                total = max(0, int(request.POST.get(f"total_{val}", 0) or 0))
+                avail = max(0, min(total, int(request.POST.get(f"avail_{val}", 0) or 0)))
+                BedAvailability.objects.update_or_create(
+                    hospital=hosp,
+                    bed_type=val,
+                    defaults={"total": total, "available": avail, "updated_by": request.user},
+                )
+            hosp.data_updated_at = timezone.now()
+            hosp.save(update_fields=["data_updated_at", "updated_at"])
+            log_action(request.user, "hospital.update_beds", hosp, request=request)
+            messages.success(request, "Bed availability updated.")
+
+        elif section == "facilities":
+            for fac in Facility.objects.all():
+                is_avail = request.POST.get(f"fac_avail_{fac.code}") == "on"
+                qty_raw = (request.POST.get(f"fac_qty_{fac.code}") or "").strip()
+                qty = int(qty_raw) if qty_raw.isdigit() else None
+                notes = (request.POST.get(f"fac_notes_{fac.code}") or "").strip()
+                HospitalFacility.objects.update_or_create(
+                    hospital=hosp,
+                    facility=fac,
+                    defaults={
+                        "is_available": is_avail,
+                        "quantity": qty,
+                        "notes": notes,
+                        "updated_by": request.user,
+                    },
+                )
+            hosp.data_updated_at = timezone.now()
+            hosp.save(update_fields=["data_updated_at", "updated_at"])
+            log_action(request.user, "hospital.update_facilities", hosp, request=request)
+            messages.success(request, "Hospital facilities updated.")
+
+        elif section == "blood_stock":
+            for bg in BloodGroup.values:
+                units = max(0, int(request.POST.get(f"units_{bg}", 0) or 0))
+                BloodStock.objects.update_or_create(
+                    hospital=hosp,
+                    blood_group=bg,
+                    component=BloodStock.Component.WHOLE_BLOOD,
+                    defaults={"units": units, "updated_by": request.user},
+                )
+            hosp.data_updated_at = timezone.now()
+            hosp.save(update_fields=["data_updated_at", "updated_at"])
+            log_action(request.user, "hospital.update_blood_stock", hosp, request=request)
+            messages.success(request, "Blood bank stock updated.")
+
+        elif section == "add_staff":
+            phone = (request.POST.get("staff_phone") or "").strip()
+            email = (request.POST.get("staff_email") or "").strip() or None
+            name = (request.POST.get("staff_name") or "").strip()
+            password = (request.POST.get("staff_password") or "").strip() or "Hospital@123"
+            staff_role = request.POST.get("staff_role", HospitalStaff.StaffRole.HOSPITAL_ADMIN)
+            user = User.objects.filter(
+                Q(phone=phone) | (Q(email=email) if email else Q(pk=None))
+            ).first()
+            if user is None:
+                user = User.objects.create_user(
+                    phone=phone or None,
+                    email=email,
+                    password=password,
+                    full_name=name,
+                    role=User.Role.HOSPITAL_STAFF,
+                    is_phone_verified=True,
+                )
+            else:
+                user.role = User.Role.HOSPITAL_STAFF
+                if name:
+                    user.full_name = name
+                if password:
+                    user.set_password(password)
+                user.save()
+            HospitalStaff.objects.update_or_create(
+                user=user,
+                defaults={"hospital": hosp, "staff_role": staff_role, "is_active": True},
+            )
+            log_action(
+                request.user, "hospital.staff_assign", hosp, {"user_id": str(user.id)}, request
+            )
+            messages.success(request, f"Assigned staff {user} to {hosp.name_en}.")
+
+        elif section == "toggle_staff":
+            member = get_object_or_404(
+                HospitalStaff, pk=request.POST.get("staff_id"), hospital=hosp
+            )
+            member.is_active = not member.is_active
+            member.save(update_fields=["is_active", "updated_at"])
+            log_action(request.user, "hospital.staff_toggle", hosp, request=request)
+            messages.info(request, f"Updated staff status for {member.user}.")
+
+        return redirect(f"/dashboard/admin/hospitals/{hosp.id}/")
 
 
 class AdminHospitalActionView(AdminRequiredMixin, View):
@@ -321,6 +540,163 @@ class AdminProviderListView(AdminRequiredMixin, TemplateView):
                 )
             messages.success(request, f"Updated provider '{prov.name}'.")
         return redirect("/dashboard/admin/providers/")
+
+
+class AdminProviderDetailView(AdminRequiredMixin, TemplateView):
+    template_name = "dashboard/admin/provider_detail.html"
+    active_nav = "providers"
+
+    def get_provider(self):
+        return get_object_or_404(
+            AmbulanceProvider.objects.select_related("district").prefetch_related(
+                "ambulances__driver",
+                "staff_members__user",
+            ),
+            pk=self.kwargs["pk"],
+        )
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        prov = self.get_provider()
+        ambulances = prov.ambulances.select_related("driver").order_by("registration_number")
+        staff = prov.staff_members.select_related("user").order_by("-created_at")
+        drivers = User.objects.filter(
+            provider_membership__provider=prov,
+            provider_membership__is_active=True,
+        ).distinct()
+        trips = (
+            AmbulanceTrip.objects.filter(ambulance__provider=prov)
+            .select_related("ambulance", "requester", "destination_hospital")
+            .order_by("-created_at")[:25]
+        )
+        ctx.update(
+            {
+                "provider": prov,
+                "districts": District.objects.all(),
+                "provider_types": AmbulanceProvider.ProviderType.choices,
+                "ambulances": ambulances,
+                "vehicle_types": Ambulance.VehicleType.choices,
+                "ambulance_statuses": Ambulance.Status.choices,
+                "staff_list": staff,
+                "staff_roles": ProviderStaff.StaffRole.choices,
+                "drivers": drivers,
+                "recent_trips": trips,
+                "stats": {
+                    "fleet_total": ambulances.count(),
+                    "fleet_online": ambulances.filter(
+                        status__in=[Ambulance.Status.AVAILABLE, Ambulance.Status.ON_TRIP],
+                        is_active=True,
+                    ).count(),
+                    "staff_count": staff.filter(is_active=True).count(),
+                    "trips_total": AmbulanceTrip.objects.filter(ambulance__provider=prov).count(),
+                },
+            }
+        )
+        return ctx
+
+    def post(self, request, pk):
+        prov = get_object_or_404(AmbulanceProvider, pk=pk)
+        section = request.POST.get("section", "profile")
+
+        if section == "profile":
+            try:
+                district = get_object_or_404(District, code=request.POST["district_code"])
+                prov.name = request.POST["name"].strip()
+                prov.provider_type = request.POST.get("provider_type", prov.provider_type)
+                prov.district = district
+                prov.phone = request.POST["phone"].strip()
+                prov.email = (request.POST.get("email") or "").strip()
+                prov.address = request.POST.get("address", "").strip()
+                prov.license_number = request.POST.get("license_number", "").strip()
+                prov.is_verified = request.POST.get("is_verified") == "on"
+                prov.is_active = request.POST.get("is_active") == "on"
+                prov.save()
+                log_action(request.user, "provider.update", prov, request=request)
+                messages.success(request, f"Updated provider '{prov.name}'.")
+            except Exception as exc:
+                messages.error(request, f"Could not update provider: {exc}")
+
+        elif section == "add_ambulance":
+            reg = request.POST.get("registration_number", "").strip().upper()
+            vtype = request.POST.get("vehicle_type", Ambulance.VehicleType.BLS)
+            driver_id = request.POST.get("driver_id") or None
+            driver = User.objects.filter(pk=driver_id).first() if driver_id else None
+            if reg:
+                Ambulance.objects.update_or_create(
+                    registration_number=reg,
+                    defaults={
+                        "provider": prov,
+                        "vehicle_type": vtype,
+                        "driver": driver,
+                        "status": Ambulance.Status.AVAILABLE,
+                        "is_verified": prov.is_verified,
+                        "is_active": True,
+                    },
+                )
+                log_action(request.user, "ambulance.create", prov, {"reg": reg}, request)
+                messages.success(request, f"Saved ambulance {reg}.")
+
+        elif section == "update_ambulance":
+            amb = get_object_or_404(Ambulance, pk=request.POST.get("ambulance_id"), provider=prov)
+            amb.vehicle_type = request.POST.get("vehicle_type", amb.vehicle_type)
+            amb.status = request.POST.get("status", amb.status)
+            driver_id = request.POST.get("driver_id") or None
+            amb.driver = User.objects.filter(pk=driver_id).first() if driver_id else None
+            amb.is_verified = request.POST.get("is_verified") == "on"
+            amb.is_active = request.POST.get("is_active") == "on"
+            amb.save()
+            log_action(request.user, "ambulance.update", amb, request=request)
+            messages.success(request, f"Updated ambulance {amb.registration_number}.")
+
+        elif section == "add_staff":
+            phone = (request.POST.get("staff_phone") or "").strip()
+            email = (request.POST.get("staff_email") or "").strip() or None
+            name = (request.POST.get("staff_name") or "").strip()
+            password = (request.POST.get("staff_password") or "").strip() or "Provider@123"
+            staff_role = request.POST.get("staff_role", ProviderStaff.StaffRole.DRIVER)
+            user_role = (
+                User.Role.AMBULANCE_DRIVER
+                if staff_role == ProviderStaff.StaffRole.DRIVER
+                else User.Role.PROVIDER_STAFF
+            )
+            user = User.objects.filter(
+                Q(phone=phone) | (Q(email=email) if email else Q(pk=None))
+            ).first()
+            if user is None:
+                user = User.objects.create_user(
+                    phone=phone or None,
+                    email=email,
+                    password=password,
+                    full_name=name,
+                    role=user_role,
+                    is_phone_verified=True,
+                )
+            else:
+                user.role = user_role
+                if name:
+                    user.full_name = name
+                if password:
+                    user.set_password(password)
+                user.save()
+            ProviderStaff.objects.update_or_create(
+                user=user,
+                defaults={"provider": prov, "staff_role": staff_role, "is_active": True},
+            )
+            log_action(
+                request.user, "provider.staff_assign", prov, {"user_id": str(user.id)}, request
+            )
+            messages.success(request, f"Assigned {user} to {prov.name}.")
+
+        elif section == "toggle_staff":
+            member = get_object_or_404(
+                ProviderStaff, pk=request.POST.get("staff_id"), provider=prov
+            )
+            member.is_active = not member.is_active
+            member.save(update_fields=["is_active", "updated_at"])
+            log_action(request.user, "provider.staff_toggle", prov, request=request)
+            messages.info(request, f"Updated staff status for {member.user}.")
+
+        return redirect(f"/dashboard/admin/providers/{prov.id}/")
 
 
 class AdminUserListView(AdminRequiredMixin, TemplateView):

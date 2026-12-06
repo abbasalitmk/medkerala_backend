@@ -1,0 +1,250 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}{{ hospital.name_en }} – Superadmin{% endblock %}
+{% block page_title %}Hospital Details &amp; Edit{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <div>
+    <a href="/dashboard/admin/hospitals/" class="text-xs text-slate-500 hover:text-slate-900">&larr; Back to Hospitals</a>
+    <h2 class="text-xl font-bold text-slate-900 mt-1">{{ hospital.name_en }}</h2>
+    {% if hospital.name_ml %}<p class="text-sm text-slate-500">{{ hospital.name_ml }}</p>{% endif %}
+  </div>
+  <div class="flex items-center gap-2">
+    {% if hospital.is_verified %}<span class="px-3 py-1 rounded-full text-xs bg-emerald-100 text-emerald-800 font-semibold">Verified</span>{% else %}<span class="px-3 py-1 rounded-full text-xs bg-amber-100 text-amber-800 font-semibold">Pending Verification</span>{% endif %}
+    {% if hospital.is_active %}<span class="px-3 py-1 rounded-full text-xs bg-blue-100 text-blue-800 font-semibold">Active</span>{% else %}<span class="px-3 py-1 rounded-full text-xs bg-slate-200 text-slate-700 font-semibold">Suspended</span>{% endif %}
+  </div>
+</div>
+
+<!-- Profile Edit + Map Preview -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <h3 class="font-bold text-sm text-slate-900 mb-4">Complete Hospital Information (Edit)</h3>
+    <form method="post" class="grid grid-cols-1 md:grid-cols-2 gap-3 text-sm">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="profile" />
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Hospital Name (English)</label>
+        <input name="name_en" required value="{{ hospital.name_en }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Hospital Name (Malayalam)</label>
+        <input name="name_ml" value="{{ hospital.name_ml }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">District</label>
+        <select name="district_code" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+          {% for d in districts %}<option value="{{ d.code }}" {% if hospital.district.code == d.code %}selected{% endif %}>{{ d.name_en }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Hospital Type</label>
+        <select name="hospital_type" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+          {% for val, lbl in hospital_types %}<option value="{{ val }}" {% if hospital.hospital_type == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Ownership</label>
+        <select name="ownership" class="w-full rounded-lg border border-slate-300 px-3 py-2">
+          {% for val, lbl in ownerships %}<option value="{{ val }}" {% if hospital.ownership == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+        </select>
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Primary Phone</label>
+        <input name="phone" required value="{{ hospital.phone }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Emergency / Casualty Phone</label>
+        <input name="emergency_phone" value="{{ hospital.emergency_phone }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Email</label>
+        <input name="email" type="email" value="{{ hospital.email }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div class="md:col-span-2">
+        <label class="block text-xs text-slate-500 mb-1">Address Line</label>
+        <input name="address_line" required value="{{ hospital.address_line }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Locality</label>
+        <input name="locality" value="{{ hospital.locality }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Pincode</label>
+        <input name="pincode" value="{{ hospital.pincode }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div>
+        <label class="block text-xs text-slate-500 mb-1">Website</label>
+        <input name="website" value="{{ hospital.website }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Latitude</label>
+          <input name="lat" type="number" step="any" required value="{{ lat }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+        <div>
+          <label class="block text-xs text-slate-500 mb-1">Longitude</label>
+          <input name="lng" type="number" step="any" required value="{{ lng }}" class="w-full rounded-lg border border-slate-300 px-3 py-2" />
+        </div>
+      </div>
+      <div class="md:col-span-2 flex flex-wrap gap-5 pt-2">
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="is_24x7" {% if hospital.is_24x7 %}checked{% endif %} /> 24x7 Open</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="has_emergency_dept" {% if hospital.has_emergency_dept %}checked{% endif %} /> Emergency Dept (ER)</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="is_verified" {% if hospital.is_verified %}checked{% endif %} /> Verified</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" name="is_active" {% if hospital.is_active %}checked{% endif %} /> Active</label>
+      </div>
+      <div class="md:col-span-2 pt-2">
+        <label class="block text-xs text-slate-500 mb-1">Specialties</label>
+        <div class="flex flex-wrap gap-2">
+          {% for sp in specialties %}
+          <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 text-xs bg-slate-50">
+            <input type="checkbox" name="specialties" value="{{ sp.id }}" {% if sp.id in selected_specialty_ids %}checked{% endif %} />
+            {{ sp.name_en }}
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="md:col-span-2 pt-2">
+        <button type="submit" class="px-5 py-2.5 rounded-lg bg-[#C62828] text-white font-semibold hover:bg-red-800">Save Hospital Details</button>
+      </div>
+    </form>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm flex flex-col justify-between">
+    <div>
+      <h3 class="font-bold text-sm text-slate-900 mb-3">Location Map</h3>
+      <div id="hospital-pin-map" class="w-full h-64 rounded-lg border border-slate-200"></div>
+      <dl class="mt-4 text-xs space-y-2 text-slate-600">
+        <div class="flex justify-between"><dt class="text-slate-400">Source</dt><dd class="font-medium">{{ hospital.get_source_display }}</dd></div>
+        <div class="flex justify-between"><dt class="text-slate-400">Slug</dt><dd class="font-mono">{{ hospital.slug }}</dd></div>
+        <div class="flex justify-between"><dt class="text-slate-400">Data Updated</dt><dd>{{ hospital.data_updated_at|date:"d M Y H:i" }}</dd></div>
+        <div class="flex justify-between"><dt class="text-slate-400">Created</dt><dd>{{ hospital.created_at|date:"d M Y H:i" }}</dd></div>
+      </dl>
+    </div>
+  </div>
+</div>
+
+<!-- Beds & Blood Stock -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <h3 class="font-bold text-sm text-slate-900 mb-3">Bed Availability</h3>
+    <form method="post" class="space-y-3 text-sm">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="beds" />
+      <table class="min-w-full text-xs">
+        <thead class="text-slate-500 border-b"><tr><th class="py-2 text-left">Bed Type</th><th class="py-2 text-left">Available</th><th class="py-2 text-left">Total</th></tr></thead>
+        <tbody class="divide-y divide-slate-100">
+          {% for b in bed_rows %}
+          <tr>
+            <td class="py-2 font-medium">{{ b.label }}</td>
+            <td class="py-1.5"><input name="avail_{{ b.code }}" type="number" min="0" value="{{ b.available }}" class="w-20 rounded border border-slate-300 px-2 py-1" /></td>
+            <td class="py-1.5"><input name="total_{{ b.code }}" type="number" min="0" value="{{ b.total }}" class="w-20 rounded border border-slate-300 px-2 py-1" /></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-slate-900 text-white text-xs font-semibold">Save Bed Counts</button>
+    </form>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <h3 class="font-bold text-sm text-slate-900 mb-3">Blood Bank Stock (Whole Blood Units)</h3>
+    <form method="post" class="space-y-3 text-sm">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="blood_stock" />
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+        {% for b in blood_rows %}
+        <div class="border border-slate-200 rounded-lg p-3">
+          <div class="text-xs font-bold text-[#B71C1C] mb-1">{{ b.label }}</div>
+          <input name="units_{{ b.code }}" type="number" min="0" value="{{ b.units }}" class="w-full rounded border border-slate-300 px-2 py-1 text-sm" />
+        </div>
+        {% endfor %}
+      </div>
+      <button type="submit" class="px-4 py-2 rounded-lg bg-[#B71C1C] text-white text-xs font-semibold">Save Blood Stock</button>
+    </form>
+  </div>
+</div>
+
+<!-- Emergency Facilities (ASV, ARV, ICU, Trauma, etc.) -->
+<div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <h3 class="font-bold text-sm text-slate-900 mb-3">Facilities &amp; Antivenom / Rabies Stock</h3>
+  <form method="post" class="space-y-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="section" value="facilities" />
+    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+      {% for row in facility_rows %}
+      <div class="border border-slate-200 rounded-lg p-3 space-y-2">
+        <label class="flex items-center gap-2 font-semibold text-xs">
+          <input type="checkbox" name="fac_avail_{{ row.facility.code }}" {% if row.is_available %}checked{% endif %} />
+          <span>{{ row.facility.name_en }}</span>
+          <span class="text-slate-400 font-mono">({{ row.facility.code }})</span>
+        </label>
+        <div class="flex gap-2">
+          <input name="fac_qty_{{ row.facility.code }}" type="number" min="0" value="{{ row.quantity }}" placeholder="Qty" class="w-20 rounded border border-slate-300 px-2 py-1 text-xs" />
+          <input name="fac_notes_{{ row.facility.code }}" value="{{ row.notes }}" placeholder="Notes" class="flex-1 rounded border border-slate-300 px-2 py-1 text-xs" />
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="px-4 py-2 rounded-lg bg-[#1565C0] text-white text-xs font-semibold">Save Facilities</button>
+  </form>
+</div>
+
+<!-- Staff & Recent SOS Alerts -->
+<div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm space-y-4">
+    <h3 class="font-bold text-sm text-slate-900">Hospital Portal Staff ({{ staff_list|length }})</h3>
+    <form method="post" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+      {% csrf_token %}
+      <input type="hidden" name="section" value="add_staff" />
+      <input name="staff_name" required placeholder="Full Name" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <input name="staff_phone" required placeholder="Phone (+91...)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <input name="staff_email" type="email" placeholder="Email" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <input name="staff_password" placeholder="Password (default Hospital@123)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
+      <select name="staff_role" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
+        {% for val, lbl in staff_roles %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+      </select>
+      <button type="submit" class="rounded bg-slate-900 text-white font-semibold py-1.5">Assign Staff</button>
+    </form>
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for st in staff_list %}
+      <div class="py-2.5 flex items-center justify-between">
+        <div>
+          <div class="font-semibold">{{ st.user.full_name|default:st.user.phone }}</div>
+          <div class="text-slate-500">{{ st.user.phone|default:"" }} · {{ st.user.email|default:"" }} · {{ st.get_staff_role_display }}</div>
+        </div>
+        <form method="post">{% csrf_token %}<input type="hidden" name="section" value="toggle_staff" /><input type="hidden" name="staff_id" value="{{ st.id }}" /><button class="px-2 py-1 rounded border text-xs">{% if st.is_active %}Active (Disable){% else %}Disabled (Enable){% endif %}</button></form>
+      </div>
+      {% empty %}
+      <p class="text-slate-500 py-2">No staff assigned yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+
+  <div class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+    <h3 class="font-bold text-sm text-slate-900 mb-3">Recent SOS Alerts Sent Here</h3>
+    <div class="divide-y divide-slate-100 text-xs">
+      {% for al in recent_alerts %}
+      <div class="py-2.5 flex items-center justify-between">
+        <div>
+          <div class="font-semibold">{{ al.emergency.emergency_type.name_en }}</div>
+          <div class="text-slate-500">{{ al.created_at|date:"d M Y H:i" }} · {{ al.emergency.address|default:"Location pinned" }}</div>
+        </div>
+        <span class="px-2 py-0.5 rounded-full font-semibold bg-slate-100">{{ al.status }}</span>
+      </div>
+      {% empty %}
+      <p class="text-slate-500 py-2">No SOS alerts for this hospital yet.</p>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+  const map = L.map('hospital-pin-map').setView([{{ lat }}, {{ lng }}], 13);
+  L.tileLayer('{{ map_tile_url }}', {
+    attribution: '{{ map_tile_attribution|safe }}',
+    maxZoom: 19
+  }).addTo(map);
+  L.marker([{{ lat }}, {{ lng }}]).addTo(map).bindPopup('{{ hospital.name_en|escapejs }}').openPopup();
+});
+</script>
+{% endblock %}
