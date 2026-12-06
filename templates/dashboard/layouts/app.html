@@ -21,7 +21,16 @@
         <a href="/dashboard/admin/monitor/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'monitor' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">SOS, Trips &amp; Blood Monitor</a>
         <a href="/dashboard/admin/hospitals/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'hospitals' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Hospitals &amp; CSV Import</a>
         <a href="/dashboard/admin/providers/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'providers' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Ambulance Providers</a>
-        <a href="/dashboard/admin/users/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'users' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Users &amp; Blood Donors</a>
+        <div x-data="{ open: {% if active_nav == 'users' or active_nav == 'drivers' %}true{% else %}false{% endif %} }" class="space-y-1">
+          <button type="button" @click="open = !open" class="w-full flex items-center justify-between px-3 py-2.5 rounded-lg {% if active_nav == 'users' or active_nav == 'drivers' %}bg-slate-800 text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">
+            <span>Users &amp; Blood Group</span>
+            <span class="text-xs" x-text="open ? '▾' : '▸'"></span>
+          </button>
+          <div x-show="open" class="pl-4 space-y-1">
+            <a href="/dashboard/admin/users/" class="block px-3 py-2 rounded-lg text-xs {% if active_nav == 'users' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Users &amp; Blood Donors</a>
+            <a href="/dashboard/admin/drivers/" class="block px-3 py-2 rounded-lg text-xs {% if active_nav == 'drivers' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Ambulance Drivers</a>
+          </div>
+        </div>
         <a href="/dashboard/admin/master/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'master' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Master Data &amp; App Config</a>
         <a href="/dashboard/admin/broadcasts/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'broadcasts' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Broadcast Notifications</a>
         <a href="/dashboard/admin/reports/" class="flex items-center gap-2.5 px-3 py-2.5 rounded-lg {% if active_nav == 'reports' %}bg-[#C62828] text-white font-semibold{% else %}text-slate-300 hover:bg-slate-800{% endif %}">Reports &amp; Audit Log</a>

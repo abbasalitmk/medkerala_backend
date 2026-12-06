@@ -1,6 +1,7 @@
 import json
 
 from django.contrib import messages
+from django.db.models import Q
 from django.shortcuts import get_object_or_404, redirect
 from django.views.generic import TemplateView
 
@@ -30,17 +31,56 @@ class ProviderOverviewFleetView(ProviderStaffMixin, TemplateView):
     def post(self, request):
         action = request.POST.get("action")
         if action == "create_ambulance":
-            reg = request.POST["registration_number"].strip()
+            reg = request.POST["registration_number"].strip().upper()
             vtype = request.POST.get("vehicle_type", Ambulance.VehicleType.BLS)
-            driver_id = request.POST.get("driver_id") or None
-            driver = User.objects.filter(pk=driver_id).first() if driver_id else None
-            Ambulance.objects.create(
-                provider=self.provider,
+            driver_mode = request.POST.get("driver_mode", "existing")
+            driver = None
+            if driver_mode == "new":
+                d_phone = (request.POST.get("new_driver_phone") or "").strip()
+                d_email = (request.POST.get("new_driver_email") or "").strip() or None
+                d_name = (request.POST.get("new_driver_name") or "").strip()
+                d_pass = (request.POST.get("new_driver_password") or "").strip() or "Driver@123"
+                if d_phone or d_email:
+                    driver = User.objects.filter(
+                        Q(phone=d_phone) | (Q(email=d_email) if d_email else Q(pk=None))
+                    ).first()
+                    if driver is None:
+                        driver = User.objects.create_user(
+                            phone=d_phone or None,
+                            email=d_email,
+                            password=d_pass,
+                            full_name=d_name,
+                            role=User.Role.AMBULANCE_DRIVER,
+                            is_phone_verified=True,
+                        )
+                    else:
+                        driver.role = User.Role.AMBULANCE_DRIVER
+                        if d_name:
+                            driver.full_name = d_name
+                        if d_pass:
+                            driver.set_password(d_pass)
+                        driver.save()
+                    ProviderStaff.objects.update_or_create(
+                        user=driver,
+                        defaults={
+                            "provider": self.provider,
+                            "staff_role": ProviderStaff.StaffRole.DRIVER,
+                            "is_active": True,
+                        },
+                    )
+            else:
+                driver_id = request.POST.get("driver_id") or None
+                driver = User.objects.filter(pk=driver_id).first() if driver_id else None
+
+            Ambulance.objects.update_or_create(
                 registration_number=reg,
-                vehicle_type=vtype,
-                driver=driver,
-                is_active=True,
-                is_verified=self.provider.is_verified,
+                defaults={
+                    "provider": self.provider,
+                    "vehicle_type": vtype,
+                    "driver": driver,
+                    "is_active": True,
+                    "is_verified": self.provider.is_verified,
+                },
             )
             messages.success(request, f"Ambulance {reg} added to fleet.")
         elif action == "set_maintenance":

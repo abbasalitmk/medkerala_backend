@@ -73,18 +73,38 @@
   <div class="flex flex-wrap items-center justify-between gap-2">
     <h3 class="font-bold text-sm text-slate-900">Fleet Ambulances ({{ ambulances|length }})</h3>
   </div>
-  <form method="post" class="grid grid-cols-1 md:grid-cols-4 gap-2 text-xs bg-slate-50 p-3 rounded-lg border border-slate-200">
+  <form method="post" x-data="{ driverMode: 'existing' }" class="space-y-3 text-xs bg-slate-50 p-4 rounded-lg border border-slate-200">
     {% csrf_token %}
     <input type="hidden" name="section" value="add_ambulance" />
-    <input name="registration_number" required placeholder="Reg No (e.g. KL-07-AB-1234)" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white" />
-    <select name="vehicle_type" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
-      {% for val, lbl in vehicle_types %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
-    </select>
-    <select name="driver_id" class="rounded border border-slate-300 px-2.5 py-1.5 bg-white">
-      <option value="">-- Assign Driver (optional) --</option>
-      {% for dr in drivers %}<option value="{{ dr.id }}">{{ dr.full_name|default:dr.phone }} ({{ dr.phone }})</option>{% endfor %}
-    </select>
-    <button type="submit" class="rounded bg-slate-900 text-white font-semibold py-1.5">+ Add Ambulance</button>
+    <input type="hidden" name="driver_mode" :value="driverMode" />
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-2">
+      <input name="registration_number" required placeholder="Reg No (e.g. KL-07-AB-1234)" class="rounded border border-slate-300 px-2.5 py-2 bg-white" />
+      <select name="vehicle_type" class="rounded border border-slate-300 px-2.5 py-2 bg-white">
+        {% for val, lbl in vehicle_types %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+      </select>
+      <div class="flex rounded border border-slate-300 bg-white overflow-hidden">
+        <button type="button" @click="driverMode = 'existing'" :class="driverMode === 'existing' ? 'bg-slate-900 text-white' : 'text-slate-700'" class="flex-1 py-2 font-semibold">Existing Driver</button>
+        <button type="button" @click="driverMode = 'new'" :class="driverMode === 'new' ? 'bg-[#EF6C00] text-white' : 'text-slate-700'" class="flex-1 py-2 font-semibold">+ Create New Driver</button>
+      </div>
+    </div>
+
+    <div x-show="driverMode === 'existing'">
+      <select name="driver_id" class="w-full md:w-1/2 rounded border border-slate-300 px-2.5 py-2 bg-white">
+        <option value="">-- Assign Existing Driver (optional) --</option>
+        {% for dr in drivers %}<option value="{{ dr.id }}">{{ dr.full_name|default:dr.phone }} ({{ dr.phone }})</option>{% endfor %}
+      </select>
+    </div>
+
+    <div x-show="driverMode === 'new'" class="grid grid-cols-1 md:grid-cols-4 gap-2">
+      <input name="new_driver_name" placeholder="New Driver Full Name" class="rounded border border-slate-300 px-2.5 py-2 bg-white" />
+      <input name="new_driver_phone" placeholder="Driver Phone (+91...)" class="rounded border border-slate-300 px-2.5 py-2 bg-white" />
+      <input name="new_driver_email" type="email" placeholder="Driver Email (optional)" class="rounded border border-slate-300 px-2.5 py-2 bg-white" />
+      <input name="new_driver_password" placeholder="Password (default Driver@123)" class="rounded border border-slate-300 px-2.5 py-2 bg-white" />
+    </div>
+
+    <div>
+      <button type="submit" class="px-5 py-2 rounded bg-slate-900 text-white font-semibold">+ Save Ambulance &amp; Driver</button>
+    </div>
   </form>
 
   <div class="overflow-x-auto">

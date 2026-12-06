@@ -619,8 +619,45 @@ class AdminProviderDetailView(AdminRequiredMixin, TemplateView):
         elif section == "add_ambulance":
             reg = request.POST.get("registration_number", "").strip().upper()
             vtype = request.POST.get("vehicle_type", Ambulance.VehicleType.BLS)
-            driver_id = request.POST.get("driver_id") or None
-            driver = User.objects.filter(pk=driver_id).first() if driver_id else None
+            driver_mode = request.POST.get("driver_mode", "existing")
+            driver = None
+            if driver_mode == "new":
+                d_phone = (request.POST.get("new_driver_phone") or "").strip()
+                d_email = (request.POST.get("new_driver_email") or "").strip() or None
+                d_name = (request.POST.get("new_driver_name") or "").strip()
+                d_pass = (request.POST.get("new_driver_password") or "").strip() or "Driver@123"
+                if d_phone or d_email:
+                    driver = User.objects.filter(
+                        Q(phone=d_phone) | (Q(email=d_email) if d_email else Q(pk=None))
+                    ).first()
+                    if driver is None:
+                        driver = User.objects.create_user(
+                            phone=d_phone or None,
+                            email=d_email,
+                            password=d_pass,
+                            full_name=d_name,
+                            role=User.Role.AMBULANCE_DRIVER,
+                            is_phone_verified=True,
+                        )
+                    else:
+                        driver.role = User.Role.AMBULANCE_DRIVER
+                        if d_name:
+                            driver.full_name = d_name
+                        if d_pass:
+                            driver.set_password(d_pass)
+                        driver.save()
+                    ProviderStaff.objects.update_or_create(
+                        user=driver,
+                        defaults={
+                            "provider": prov,
+                            "staff_role": ProviderStaff.StaffRole.DRIVER,
+                            "is_active": True,
+                        },
+                    )
+            else:
+                driver_id = request.POST.get("driver_id") or None
+                driver = User.objects.filter(pk=driver_id).first() if driver_id else None
+
             if reg:
                 Ambulance.objects.update_or_create(
                     registration_number=reg,
@@ -633,8 +670,17 @@ class AdminProviderDetailView(AdminRequiredMixin, TemplateView):
                         "is_active": True,
                     },
                 )
-                log_action(request.user, "ambulance.create", prov, {"reg": reg}, request)
-                messages.success(request, f"Saved ambulance {reg}.")
+                log_action(
+                    request.user,
+                    "ambulance.create",
+                    prov,
+                    {"reg": reg, "driver_id": str(driver.id) if driver else None},
+                    request,
+                )
+                msg = f"Saved ambulance {reg}"
+                if driver:
+                    msg += f" with driver {driver.full_name or driver.phone}"
+                messages.success(request, msg + ".")
 
         elif section == "update_ambulance":
             amb = get_object_or_404(Ambulance, pk=request.POST.get("ambulance_id"), provider=prov)
@@ -705,15 +751,30 @@ class AdminUserListView(AdminRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        qs = User.objects.select_related("district", "donor_profile").order_by("-date_joined")
+        # Never display superadmins/admins here; Ambulance Drivers have their own sub-menu
+        qs = (
+            User.objects.select_related("district", "donor_profile", "donor_profile__district")
+            .exclude(is_superuser=True)
+            .exclude(role__in=[User.Role.ADMIN, User.Role.AMBULANCE_DRIVER])
+            .order_by("-date_joined")
+        )
         q = (self.request.GET.get("q") or "").strip()
-        role = (self.request.GET.get("role") or "").strip()
+        blood_group = (self.request.GET.get("blood_group") or "").strip()
+        donor_only = (self.request.GET.get("donor_only") or "").strip()
+        district = (self.request.GET.get("district") or "").strip()
+
         if q:
             qs = qs.filter(
                 Q(full_name__icontains=q) | Q(phone__icontains=q) | Q(email__icontains=q)
             )
-        if role:
-            qs = qs.filter(role=role)
+        if blood_group:
+            qs = qs.filter(donor_profile__blood_group=blood_group)
+        if donor_only == "1":
+            qs = qs.filter(donor_profile__isnull=False)
+        elif donor_only == "available":
+            qs = qs.filter(donor_profile__is_available=True)
+        if district:
+            qs = qs.filter(Q(district__code=district) | Q(donor_profile__district__code=district))
 
         page_obj = Paginator(qs, 25).get_page(self.request.GET.get("page"))
         revealed_id = self.request.GET.get("reveal")
@@ -722,9 +783,16 @@ class AdminUserListView(AdminRequiredMixin, TemplateView):
             is_revealed = revealed_id == str(u.id)
             if is_revealed:
                 log_action(self.request.user, "user.reveal_phone", u, request=self.request)
+            donor = getattr(u, "donor_profile", None)
             rows.append(
                 {
                     "user": u,
+                    "donor": donor,
+                    "blood_group_display": BLOOD_GROUP_DB_TO_DISPLAY.get(
+                        donor.blood_group, donor.blood_group
+                    )
+                    if donor
+                    else "",
                     "display_phone": u.phone if is_revealed else mask_phone(u.phone),
                     "revealed": is_revealed,
                 }
@@ -734,16 +802,68 @@ class AdminUserListView(AdminRequiredMixin, TemplateView):
             {
                 "page_obj": page_obj,
                 "user_rows": rows,
-                "roles": User.Role.choices,
+                "blood_groups": BloodGroup.choices,
+                "districts": District.objects.all(),
                 "q": q,
-                "selected_role": role,
+                "selected_blood_group": blood_group,
+                "selected_donor_only": donor_only,
+                "selected_district": district,
             }
         )
         return ctx
 
     def post(self, request):
-        target = get_object_or_404(User, pk=request.POST.get("user_id"))
         action = request.POST.get("action")
+        if action == "create_user":
+            phone = (request.POST.get("phone") or "").strip()
+            email = (request.POST.get("email") or "").strip() or None
+            full_name = (request.POST.get("full_name") or "").strip()
+            password = (request.POST.get("password") or "").strip() or "MedKerala@123"
+            district_code = (request.POST.get("district_code") or "").strip()
+            district = (
+                District.objects.filter(code=district_code).first() if district_code else None
+            )
+            blood_group = (request.POST.get("blood_group") or "").strip()
+            weight_raw = (request.POST.get("weight_kg") or "60").strip()
+            is_available = request.POST.get("is_available") == "on"
+            user = User.objects.filter(
+                Q(phone=phone) | (Q(email=email) if email else Q(pk=None))
+            ).first()
+            if user is None:
+                user = User.objects.create_user(
+                    phone=phone or None,
+                    email=email,
+                    password=password,
+                    full_name=full_name,
+                    district=district,
+                    role=User.Role.CITIZEN,
+                    is_phone_verified=True,
+                )
+            else:
+                if full_name:
+                    user.full_name = full_name
+                if district:
+                    user.district = district
+                user.save()
+            if blood_group in BloodGroup.values:
+                DonorProfile.objects.update_or_create(
+                    user=user,
+                    defaults={
+                        "blood_group": blood_group,
+                        "weight_kg": float(weight_raw or 60),
+                        "next_eligible_date": timezone.now().date(),
+                        "is_available": is_available,
+                        "district": district,
+                        "is_verified": True,
+                    },
+                )
+            log_action(request.user, "user.create", user, request=request)
+            messages.success(request, f"Saved user {user.full_name or user.phone}.")
+            return redirect("/dashboard/admin/users/")
+
+        target = get_object_or_404(User, pk=request.POST.get("user_id"))
+        if target.is_superuser or target.role == User.Role.ADMIN:
+            return redirect("/dashboard/admin/users/")
         if action == "toggle_active" and target.id != request.user.id:
             target.is_active = not target.is_active
             target.save(update_fields=["is_active", "updated_at"])
@@ -771,21 +891,159 @@ class AdminUserListView(AdminRequiredMixin, TemplateView):
                     request.user, "donor.verify", donor, {"is_verified": donor.is_verified}, request
                 )
                 messages.success(request, f"Updated donor verification for {target}.")
-        elif action == "change_role" and target.id != request.user.id:
-            new_role = request.POST.get("role")
-            if new_role in User.Role.values:
-                old_role = target.role
-                target.role = new_role
-                target.save(update_fields=["role", "updated_at"])
+        elif action == "toggle_donor_availability":
+            donor = getattr(target, "donor_profile", None)
+            if donor is not None:
+                donor.is_available = not donor.is_available
+                donor.save(update_fields=["is_available", "updated_at"])
                 log_action(
                     request.user,
-                    "user.change_role",
-                    target,
-                    {"role": [old_role, new_role]},
+                    "donor.toggle_availability",
+                    donor,
+                    {"is_available": donor.is_available},
                     request,
                 )
-                messages.success(request, f"Changed role for {target} to {new_role}.")
+                messages.info(request, f"Updated donor availability for {target}.")
         return redirect("/dashboard/admin/users/")
+
+
+class AdminDriverListView(AdminRequiredMixin, TemplateView):
+    template_name = "dashboard/admin/drivers.html"
+    active_nav = "drivers"
+
+    def get_context_data(self, **kwargs):
+        ctx = super().get_context_data(**kwargs)
+        qs = (
+            User.objects.filter(role=User.Role.AMBULANCE_DRIVER)
+            .exclude(is_superuser=True)
+            .select_related(
+                "district",
+                "provider_membership__provider",
+                "assigned_ambulance__provider",
+            )
+            .order_by("-date_joined")
+        )
+        q = (self.request.GET.get("q") or "").strip()
+        provider_id = (self.request.GET.get("provider") or "").strip()
+        if q:
+            qs = qs.filter(
+                Q(full_name__icontains=q)
+                | Q(phone__icontains=q)
+                | Q(email__icontains=q)
+                | Q(assigned_ambulance__registration_number__icontains=q)
+            )
+        if provider_id:
+            qs = qs.filter(
+                Q(provider_membership__provider_id=provider_id)
+                | Q(assigned_ambulance__provider_id=provider_id)
+            )
+
+        page_obj = Paginator(qs, 25).get_page(self.request.GET.get("page"))
+        revealed_id = self.request.GET.get("reveal")
+        rows = []
+        for u in page_obj:
+            is_revealed = revealed_id == str(u.id)
+            if is_revealed:
+                log_action(self.request.user, "driver.reveal_phone", u, request=self.request)
+            membership = getattr(u, "provider_membership", None)
+            ambulance = getattr(u, "assigned_ambulance", None)
+            provider = (
+                ambulance.provider
+                if ambulance is not None
+                else (membership.provider if membership is not None else None)
+            )
+            rows.append(
+                {
+                    "driver": u,
+                    "provider": provider,
+                    "ambulance": ambulance,
+                    "display_phone": u.phone if is_revealed else mask_phone(u.phone),
+                    "revealed": is_revealed,
+                }
+            )
+
+        ctx.update(
+            {
+                "page_obj": page_obj,
+                "driver_rows": rows,
+                "providers": AmbulanceProvider.objects.select_related("district").order_by("name"),
+                "vehicle_types": Ambulance.VehicleType.choices,
+                "q": q,
+                "selected_provider": provider_id,
+            }
+        )
+        return ctx
+
+    def post(self, request):
+        action = request.POST.get("action")
+        if action == "create_driver":
+            phone = (request.POST.get("phone") or "").strip()
+            email = (request.POST.get("email") or "").strip() or None
+            full_name = (request.POST.get("full_name") or "").strip()
+            password = (request.POST.get("password") or "").strip() or "Driver@123"
+            provider = get_object_or_404(AmbulanceProvider, pk=request.POST.get("provider_id"))
+            reg = (request.POST.get("registration_number") or "").strip().upper()
+            vtype = request.POST.get("vehicle_type", Ambulance.VehicleType.BLS)
+
+            user = User.objects.filter(
+                Q(phone=phone) | (Q(email=email) if email else Q(pk=None))
+            ).first()
+            if user is None:
+                user = User.objects.create_user(
+                    phone=phone or None,
+                    email=email,
+                    password=password,
+                    full_name=full_name,
+                    role=User.Role.AMBULANCE_DRIVER,
+                    is_phone_verified=True,
+                )
+            else:
+                user.role = User.Role.AMBULANCE_DRIVER
+                if full_name:
+                    user.full_name = full_name
+                if password:
+                    user.set_password(password)
+                user.save()
+
+            ProviderStaff.objects.update_or_create(
+                user=user,
+                defaults={
+                    "provider": provider,
+                    "staff_role": ProviderStaff.StaffRole.DRIVER,
+                    "is_active": True,
+                },
+            )
+            if reg:
+                Ambulance.objects.update_or_create(
+                    registration_number=reg,
+                    defaults={
+                        "provider": provider,
+                        "vehicle_type": vtype,
+                        "driver": user,
+                        "status": Ambulance.Status.AVAILABLE,
+                        "is_verified": provider.is_verified,
+                        "is_active": True,
+                    },
+                )
+            log_action(request.user, "driver.create", user, {"provider": str(provider.id)}, request)
+            messages.success(
+                request, f"Saved ambulance driver {user.full_name or user.phone} ({provider.name})."
+            )
+        elif action == "toggle_active":
+            target = get_object_or_404(
+                User, pk=request.POST.get("driver_id"), role=User.Role.AMBULANCE_DRIVER
+            )
+            target.is_active = not target.is_active
+            target.save(update_fields=["is_active", "updated_at"])
+            log_action(
+                request.user,
+                "driver.toggle_active",
+                target,
+                {"is_active": target.is_active},
+                request,
+            )
+            messages.info(request, f"Updated active flag for driver {target}.")
+        return redirect("/dashboard/admin/drivers/")
 
 
 class AdminMasterDataView(AdminRequiredMixin, TemplateView):

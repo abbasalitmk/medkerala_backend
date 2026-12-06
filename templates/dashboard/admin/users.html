@@ -1,54 +1,122 @@
 {% extends "dashboard/layouts/app.html" %}
-{% block title %}Users & Donors – Superadmin{% endblock %}
+{% block title %}Users & Blood Donors – Superadmin{% endblock %}
 {% block page_title %}Users &amp; Blood Donors{% endblock %}
 {% block content %}
-<form method="get" class="flex flex-wrap items-center gap-2">
-  <input name="q" value="{{ q }}" placeholder="Search name, phone, email..." class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white w-64" />
-  <select name="role" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
-    <option value="">All Roles</option>
-    {% for val, lbl in roles %}<option value="{{ val }}" {% if selected_role == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
-  </select>
-  <button class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">Filter</button>
-</form>
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <form method="get" class="flex flex-wrap items-center gap-2">
+    <input name="q" value="{{ q }}" placeholder="Search name, phone, email..." class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white w-60" />
+    <select name="blood_group" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+      <option value="">All Blood Groups</option>
+      {% for val, lbl in blood_groups %}<option value="{{ val }}" {% if selected_blood_group == val %}selected{% endif %}>{{ lbl }}</option>{% endfor %}
+    </select>
+    <select name="donor_only" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+      <option value="">All Users</option>
+      <option value="1" {% if selected_donor_only == '1' %}selected{% endif %}>Blood Donors Only</option>
+      <option value="available" {% if selected_donor_only == 'available' %}selected{% endif %}>Available Donors</option>
+    </select>
+    <select name="district" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+      <option value="">All Districts</option>
+      {% for d in districts %}<option value="{{ d.code }}" {% if selected_district == d.code %}selected{% endif %}>{{ d.name_en }}</option>{% endfor %}
+    </select>
+    <button class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">Filter</button>
+  </form>
+  <a href="/dashboard/admin/drivers/" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50">View Ambulance Drivers &rarr;</a>
+</div>
+
+<details class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <summary class="font-bold text-sm text-slate-900 cursor-pointer">+ Add User / Blood Donor</summary>
+  <form method="post" class="mt-4 grid grid-cols-1 md:grid-cols-4 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_user" />
+    <input name="full_name" required placeholder="Full Name" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="phone" required placeholder="Phone (+91...)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="email" type="email" placeholder="Email (optional)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="password" placeholder="Password (default MedKerala@123)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <select name="district_code" class="rounded-lg border border-slate-300 px-3 py-2">
+      <option value="">Select District</option>
+      {% for d in districts %}<option value="{{ d.code }}">{{ d.name_en }}</option>{% endfor %}
+    </select>
+    <select name="blood_group" class="rounded-lg border border-slate-300 px-3 py-2">
+      <option value="">Not a Blood Donor</option>
+      {% for val, lbl in blood_groups %}<option value="{{ val }}">Blood Group: {{ lbl }}</option>{% endfor %}
+    </select>
+    <input name="weight_kg" type="number" step="0.5" min="45" placeholder="Weight kg (e.g. 65)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <label class="flex items-center gap-2 text-xs font-medium"><input type="checkbox" name="is_available" checked /> Available to Donate</label>
+    <div class="md:col-span-4"><button type="submit" class="px-5 py-2 rounded-lg bg-[#C62828] text-white font-semibold">Save User / Donor</button></div>
+  </form>
+</details>
 
 <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
   <table class="min-w-full text-sm divide-y divide-slate-200">
     <thead class="bg-slate-50 text-xs uppercase text-slate-500">
       <tr>
-        <th class="px-4 py-3 text-left">User</th>
+        <th class="px-4 py-3 text-left">User &amp; District</th>
         <th class="px-4 py-3 text-left">Phone</th>
-        <th class="px-4 py-3 text-left">Role</th>
-        <th class="px-4 py-3 text-left">Donor</th>
-        <th class="px-4 py-3 text-left">Flags</th>
+        <th class="px-4 py-3 text-left">Blood Group</th>
+        <th class="px-4 py-3 text-left">Donor Details</th>
+        <th class="px-4 py-3 text-left">Status</th>
         <th class="px-4 py-3 text-right">Actions</th>
       </tr>
     </thead>
     <tbody class="divide-y divide-slate-100">
       {% for row in user_rows %}
       <tr>
-        <td class="px-4 py-3"><div class="font-semibold">{{ row.user.full_name|default:"(No name)" }}</div><div class="text-xs text-slate-500">{{ row.user.email|default:"" }}</div></td>
-        <td class="px-4 py-3 font-mono text-xs">
-          {{ row.display_phone }}
-          {% if not row.revealed and row.user.phone %}<a href="?reveal={{ row.user.id }}&q={{ q }}&role={{ selected_role }}" class="ml-1 text-[#1565C0] underline">Reveal</a>{% endif %}
+        <td class="px-4 py-3">
+          <div class="font-semibold text-slate-900">{{ row.user.full_name|default:"(No name)" }}</div>
+          <div class="text-xs text-slate-500">
+            {{ row.user.email|default:"—" }}
+            {% if row.user.district %} · {{ row.user.district.name_en }}{% endif %}
+            · {{ row.user.get_role_display }}
+          </div>
         </td>
-        <td class="px-4 py-3 text-xs font-semibold">{{ row.user.get_role_display }}</td>
-        <td class="px-4 py-3 text-xs">{% if row.user.is_donor %}<span class="px-2 py-0.5 rounded bg-red-100 text-red-800 font-semibold">{{ row.user.donor_profile.get_blood_group_display }}</span>{% else %}—{% endif %}</td>
+        <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">
+          {{ row.display_phone }}
+          {% if not row.revealed and row.user.phone %}<a href="?reveal={{ row.user.id }}&q={{ q }}&blood_group={{ selected_blood_group }}&donor_only={{ selected_donor_only }}&district={{ selected_district }}" class="ml-1 text-[#1565C0] underline">Reveal</a>{% endif %}
+        </td>
+        <td class="px-4 py-3">
+          {% if row.donor %}
+            <span class="px-2.5 py-1 rounded-full text-xs bg-red-100 text-[#B71C1C] font-bold">{{ row.blood_group_display }}</span>
+          {% else %}
+            <span class="text-xs text-slate-400">Not registered</span>
+          {% endif %}
+        </td>
         <td class="px-4 py-3 text-xs">
-          {% if not row.user.is_active %}<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700">Blocked</span>{% endif %}
-          {% if row.user.is_sos_blocked %}<span class="px-2 py-0.5 rounded bg-red-200 text-red-900">SOS Blocked</span>{% endif %}
+          {% if row.donor %}
+            <div class="flex flex-wrap items-center gap-1.5">
+              {% if row.donor.is_available %}
+                <span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Available</span>
+              {% else %}
+                <span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">Paused</span>
+              {% endif %}
+              {% if row.donor.is_verified %}
+                <span class="px-2 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">Verified</span>
+              {% endif %}
+            </div>
+            <div class="text-slate-500 mt-1">
+              Weight: <strong>{{ row.donor.weight_kg }} kg</strong> ·
+              Donations: <strong>{{ row.donor.total_donations }}</strong>
+              {% if row.donor.last_donation_date %} · Last: {{ row.donor.last_donation_date|date:"d M Y" }}{% endif %}
+              · Eligible: {{ row.donor.next_eligible_date|date:"d M Y" }}
+            </div>
+          {% else %}
+            <span class="text-slate-400">—</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-3 text-xs space-y-1">
+          {% if row.user.is_active %}<span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-700 font-medium">Active</span>{% else %}<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">Suspended</span>{% endif %}
+          {% if row.user.is_sos_blocked %}<span class="block w-fit px-2 py-0.5 rounded bg-red-200 text-red-900 font-semibold">SOS Blocked</span>{% endif %}
         </td>
         <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+          {% if row.donor %}
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="verify_donor" /><button class="px-2 py-1 rounded border border-emerald-300 text-emerald-800 text-xs">{% if row.donor.is_verified %}Unverify{% else %}Verify Donor{% endif %}</button></form>
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="toggle_donor_availability" /><button class="px-2 py-1 rounded border text-xs">{% if row.donor.is_available %}Pause{% else %}Set Avail{% endif %}</button></form>
+          {% endif %}
           <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="toggle_sos_block" /><button class="px-2 py-1 rounded border text-xs">{% if row.user.is_sos_blocked %}Unblock SOS{% else %}Block SOS{% endif %}</button></form>
-          {% if row.user.id != request.user.id %}
           <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="toggle_active" /><button class="px-2 py-1 rounded border text-xs">{% if row.user.is_active %}Suspend{% else %}Activate{% endif %}</button></form>
-          {% endif %}
-          {% if row.user.is_donor %}
-          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="user_id" value="{{ row.user.id }}" /><input type="hidden" name="action" value="verify_donor" /><button class="px-2 py-1 rounded border border-emerald-300 text-emerald-800 text-xs">{% if row.user.donor_profile.is_verified %}Unverify Donor{% else %}Verify Donor{% endif %}</button></form>
-          {% endif %}
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No users found.</td></tr>
+      <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No users or blood donors found.</td></tr>
       {% endfor %}
     </tbody>
   </table>

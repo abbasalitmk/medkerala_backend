@@ -2,6 +2,7 @@ from django.urls import path
 
 from apps.dashboard.views.admin import (
     AdminBroadcastView,
+    AdminDriverListView,
     AdminHospitalActionView,
     AdminHospitalCreateView,
     AdminHospitalDetailView,
@@ -72,6 +73,7 @@ urlpatterns = [
         name="dashboard-admin-provider-detail",
     ),
     path("admin/users/", AdminUserListView.as_view(), name="dashboard-admin-users"),
+    path("admin/drivers/", AdminDriverListView.as_view(), name="dashboard-admin-drivers"),
     path("admin/master/", AdminMasterDataView.as_view(), name="dashboard-admin-master"),
     path("admin/live/", AdminLiveMapView.as_view(), name="dashboard-admin-live"),
     path("admin/monitor/", AdminMonitorView.as_view(), name="dashboard-admin-monitor"),

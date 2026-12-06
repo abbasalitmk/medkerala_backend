@@ -1,0 +1,94 @@
+{% extends "dashboard/layouts/app.html" %}
+{% block title %}Ambulance Drivers – Superadmin{% endblock %}
+{% block page_title %}Ambulance Drivers{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-center justify-between gap-3">
+  <form method="get" class="flex flex-wrap items-center gap-2">
+    <input name="q" value="{{ q }}" placeholder="Search driver name, phone, vehicle..." class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white w-64" />
+    <select name="provider" class="rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white">
+      <option value="">All Providers</option>
+      {% for p in providers %}<option value="{{ p.id }}" {% if selected_provider == p.id|stringformat:"s" %}selected{% endif %}>{{ p.name }}</option>{% endfor %}
+    </select>
+    <button class="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-medium">Filter</button>
+  </form>
+  <a href="/dashboard/admin/users/" class="px-4 py-2 rounded-lg border border-slate-300 bg-white text-slate-800 text-sm font-semibold hover:bg-slate-50">&larr; Users &amp; Blood Donors</a>
+</div>
+
+<details class="bg-white rounded-xl border border-slate-200 p-5 shadow-sm">
+  <summary class="font-bold text-sm text-slate-900 cursor-pointer">+ Add Ambulance Driver (with optional Ambulance)</summary>
+  <form method="post" class="mt-4 grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
+    {% csrf_token %}
+    <input type="hidden" name="action" value="create_driver" />
+    <input name="full_name" required placeholder="Driver Full Name" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="phone" required placeholder="Phone (+91...)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="email" type="email" placeholder="Email (optional)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <input name="password" placeholder="Password (default Driver@123)" class="rounded-lg border border-slate-300 px-3 py-2" />
+    <select name="provider_id" required class="rounded-lg border border-slate-300 px-3 py-2">
+      <option value="">Select Ambulance Provider</option>
+      {% for p in providers %}<option value="{{ p.id }}">{{ p.name }} ({{ p.district.code }})</option>{% endfor %}
+    </select>
+    <div class="grid grid-cols-2 gap-2">
+      <input name="registration_number" placeholder="Ambulance Reg (optional)" class="rounded-lg border border-slate-300 px-3 py-2" />
+      <select name="vehicle_type" class="rounded-lg border border-slate-300 px-3 py-2">
+        {% for val, lbl in vehicle_types %}<option value="{{ val }}">{{ lbl }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="md:col-span-3"><button type="submit" class="px-5 py-2 rounded-lg bg-[#EF6C00] text-white font-semibold">Create Driver</button></div>
+  </form>
+</details>
+
+<div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-x-auto">
+  <table class="min-w-full text-sm divide-y divide-slate-200">
+    <thead class="bg-slate-50 text-xs uppercase text-slate-500">
+      <tr>
+        <th class="px-4 py-3 text-left">Driver</th>
+        <th class="px-4 py-3 text-left">Phone</th>
+        <th class="px-4 py-3 text-left">Provider</th>
+        <th class="px-4 py-3 text-left">Assigned Ambulance</th>
+        <th class="px-4 py-3 text-left">Status</th>
+        <th class="px-4 py-3 text-right">Actions</th>
+      </tr>
+    </thead>
+    <tbody class="divide-y divide-slate-100">
+      {% for row in driver_rows %}
+      <tr>
+        <td class="px-4 py-3">
+          <div class="font-semibold text-slate-900">{{ row.driver.full_name|default:"(No name)" }}</div>
+          <div class="text-xs text-slate-500">{{ row.driver.email|default:"—" }}</div>
+        </td>
+        <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">
+          {{ row.display_phone }}
+          {% if not row.revealed and row.driver.phone %}<a href="?reveal={{ row.driver.id }}&q={{ q }}&provider={{ selected_provider }}" class="ml-1 text-[#1565C0] underline">Reveal</a>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-xs">
+          {% if row.provider %}
+            <a href="/dashboard/admin/providers/{{ row.provider.id }}/" class="font-semibold text-[#EF6C00] hover:underline">{{ row.provider.name }}</a>
+          {% else %}
+            <span class="text-slate-400">Unassigned</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-3 text-xs">
+          {% if row.ambulance %}
+            <div class="font-mono font-bold text-slate-900">{{ row.ambulance.registration_number }}</div>
+            <div class="text-slate-500">{{ row.ambulance.get_vehicle_type_display }} · <span class="font-semibold uppercase">{{ row.ambulance.status }}</span></div>
+          {% else %}
+            <span class="text-slate-400">No vehicle assigned</span>
+          {% endif %}
+        </td>
+        <td class="px-4 py-3 text-xs">
+          {% if row.driver.is_active %}<span class="px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 font-semibold">Active</span>{% else %}<span class="px-2 py-0.5 rounded bg-slate-200 text-slate-700 font-semibold">Suspended</span>{% endif %}
+        </td>
+        <td class="px-4 py-3 text-right space-x-1 whitespace-nowrap">
+          {% if row.provider %}
+            <a href="/dashboard/admin/providers/{{ row.provider.id }}/" class="inline-block px-2.5 py-1 rounded bg-[#EF6C00] text-white text-xs font-semibold">Edit Fleet</a>
+          {% endif %}
+          <form method="post" class="inline">{% csrf_token %}<input type="hidden" name="driver_id" value="{{ row.driver.id }}" /><input type="hidden" name="action" value="toggle_active" /><button class="px-2.5 py-1 rounded border text-xs">{% if row.driver.is_active %}Suspend{% else %}Activate{% endif %}</button></form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="px-4 py-8 text-center text-slate-500">No ambulance drivers found.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
