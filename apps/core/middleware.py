@@ -56,7 +56,11 @@ class AppVersionMiddleware:
         self.get_response = get_response
 
     def __call__(self, request):
-        if request.path.startswith("/api/") and not request.path.startswith(self.EXEMPT_PREFIXES):
+        if (
+            request.method != "OPTIONS"
+            and request.path.startswith("/api/")
+            and not request.path.startswith(self.EXEMPT_PREFIXES)
+        ):
             app_version = request.headers.get("X-App-Version", "").strip()
             if app_version:
                 platform = request.headers.get("X-Platform", "android").strip().lower()
