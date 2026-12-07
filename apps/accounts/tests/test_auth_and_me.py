@@ -273,6 +273,63 @@ def test_device_reassignment_and_account_deletion_anonymisation(auth_client):
         assert EmergencyContact.objects.filter(user=u2).count() == 0
 
 
+@pytest.mark.django_db
+def test_guest_session_fcm_location_and_donor_auth_guard(api_client):
+    resp = api_client.post(
+        "/api/v1/auth/guest/",
+        {
+            "device_id": "android-device-xyz-001",
+            "fcm_token": "guest-fcm-token-001",
+            "platform": "android",
+            "location": {"lat": 9.9816, "lng": 76.2673},
+            "preferred_language": "ml",
+        },
+        format="json",
+    )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert body["access"] and body["refresh"]
+    assert body["is_new_user"] is True
+    assert body["user"]["is_guest"] is True
+    assert body["user"]["device_id"] == "android-device-xyz-001"
+    assert Device.objects.filter(
+        fcm_token="guest-fcm-token-001", device_id="android-device-xyz-001", is_active=True
+    ).exists()
+
+    # Guest can browse normally (ambulances nearby, donor search, blood requests)
+    api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {body['access']}")
+    assert (
+        api_client.get("/api/v1/donors/search/?blood_group=O%2B&lat=9.9816&lng=76.2673").status_code
+        == 200
+    )
+    assert api_client.get("/api/v1/ambulances/nearby/?lat=9.9816&lng=76.2673").status_code == 200
+
+    # Guest CANNOT register as a blood donor (requires full auth)
+    donor_resp = api_client.post(
+        "/api/v1/donors/me/",
+        {"blood_group": "O+", "weight_kg": 65, "consent": True},
+        format="json",
+    )
+    assert donor_resp.status_code == 401
+    assert donor_resp.json()["error"]["code"] == "NOT_AUTHENTICATED"
+
+    # Registering a real user with the same device_id transfers the guest FCM device
+    api_client.credentials()
+    reg_resp = api_client.post(
+        "/api/v1/auth/register/",
+        {
+            "full_name": "Anu Thomas",
+            "phone": "+919847077771",
+            "password": "StrongPassword123!",
+            "device_id": "android-device-xyz-001",
+        },
+        format="json",
+    )
+    assert reg_resp.status_code == 201
+    new_user_id = reg_resp.json()["user"]["id"]
+    assert str(Device.objects.get(fcm_token="guest-fcm-token-001").user_id) == new_user_id
+
+
 def test_prod_rejects_dev_otp_setting(monkeypatch):
     import config.settings.base as base_mod
 

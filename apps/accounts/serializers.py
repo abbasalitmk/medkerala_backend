@@ -37,6 +37,8 @@ class MeSerializer(serializers.ModelSerializer):
             "email",
             "full_name",
             "role",
+            "is_guest",
+            "device_id",
             "gender",
             "date_of_birth",
             "district",
@@ -116,6 +118,7 @@ class DevOtpVerifySerializer(serializers.Serializer):
 class PasswordLoginSerializer(serializers.Serializer):
     identifier = serializers.CharField(help_text="Phone (+91...) or email address")
     password = serializers.CharField(write_only=True)
+    device_id = serializers.CharField(max_length=128, required=False, allow_blank=True)
 
 
 class RegisterUserSerializer(serializers.Serializer):
@@ -126,6 +129,21 @@ class RegisterUserSerializer(serializers.Serializer):
     district_code = serializers.CharField(max_length=8, required=False, allow_blank=True)
     preferred_language = serializers.ChoiceField(
         choices=User.Language.choices, default=User.Language.EN, required=False
+    )
+    device_id = serializers.CharField(max_length=128, required=False, allow_blank=True)
+
+
+class GuestSessionSerializer(serializers.Serializer):
+    device_id = serializers.CharField(max_length=128)
+    fcm_token = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    platform = serializers.ChoiceField(
+        choices=Device.Platform.choices, default=Device.Platform.ANDROID, required=False
+    )
+    app_version = serializers.CharField(max_length=20, required=False, allow_blank=True)
+    device_model = serializers.CharField(max_length=80, required=False, allow_blank=True)
+    location = LocationField(required=False, allow_null=True)
+    preferred_language = serializers.ChoiceField(
+        choices=User.Language.choices, required=False, allow_blank=True
     )
 
 
@@ -165,8 +183,17 @@ class EmergencyContactSerializer(serializers.ModelSerializer):
 class DeviceRegisterSerializer(serializers.ModelSerializer):
     class Meta:
         model = Device
-        fields = ("id", "fcm_token", "platform", "app_version", "device_model", "is_active")
+        fields = (
+            "id",
+            "fcm_token",
+            "device_id",
+            "platform",
+            "app_version",
+            "device_model",
+            "is_active",
+        )
         read_only_fields = ("id", "is_active")
         extra_kwargs = {
             "fcm_token": {"validators": []},
+            "device_id": {"required": False, "allow_blank": True},
         }

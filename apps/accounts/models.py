@@ -55,6 +55,8 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
     )
     avatar = models.ImageField(upload_to="avatars/%Y/%m/", null=True, blank=True)
     firebase_uid = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    device_id = models.CharField(max_length=128, unique=True, null=True, blank=True)
+    is_guest = models.BooleanField(default=False)
     is_phone_verified = models.BooleanField(default=False)
     is_profile_complete = models.BooleanField(default=False)
     last_known_location = models.PointField(geography=True, srid=4326, null=True, blank=True)
@@ -77,7 +79,15 @@ class User(AbstractBaseUser, PermissionsMixin, BaseModel):
         ]
 
     def __str__(self) -> str:
-        return self.full_name or self.phone or self.email or str(self.id)
+        if self.full_name:
+            return self.full_name
+        if self.phone:
+            return self.phone
+        if self.email:
+            return self.email
+        if self.device_id:
+            return f"Guest ({self.device_id[:8]})"
+        return str(self.id)
 
     @property
     def is_driver(self) -> bool:
@@ -151,6 +161,7 @@ class Device(BaseModel):
         related_name="devices",
     )
     fcm_token = models.TextField(unique=True)
+    device_id = models.CharField(max_length=128, blank=True, db_index=True)
     platform = models.CharField(max_length=12, choices=Platform.choices)
     app_version = models.CharField(max_length=20, blank=True)
     device_model = models.CharField(max_length=80, blank=True)

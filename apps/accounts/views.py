@@ -15,6 +15,7 @@ from apps.accounts.serializers import (
     DevOtpVerifySerializer,
     EmergencyContactSerializer,
     FirebaseLoginSerializer,
+    GuestSessionSerializer,
     LocationUpdateSerializer,
     LogoutSerializer,
     MeSerializer,
@@ -115,6 +116,7 @@ class PasswordLoginView(APIView):
         user, tokens = services.authenticate_password(
             serializer.validated_data["identifier"],
             serializer.validated_data["password"],
+            device_id=serializer.validated_data.get("device_id"),
         )
         return Response(
             {
@@ -149,6 +151,32 @@ class RegisterUserView(APIView):
                 "user": MeSerializer(user, context={"request": request}).data,
             },
             status=status.HTTP_201_CREATED,
+        )
+
+
+class GuestAuthView(APIView):
+    """Create or resume a guest session bound to device_id with location and FCM token."""
+
+    permission_classes = [AllowAny]
+    authentication_classes = []
+    throttle_classes = [AuthThrottle]
+
+    @extend_schema(
+        tags=["Auth"],
+        summary="Create or update device-based guest user session with location and FCM token",
+        request=GuestSessionSerializer,
+        responses={200: AuthResponseSerializer},
+    )
+    def post(self, request):
+        serializer = GuestSessionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        user, is_new_user, tokens = services.authenticate_guest(serializer.validated_data)
+        return Response(
+            {
+                **tokens,
+                "is_new_user": is_new_user,
+                "user": MeSerializer(user, context={"request": request}).data,
+            }
         )
 
 

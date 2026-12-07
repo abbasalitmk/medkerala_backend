@@ -3,7 +3,7 @@ from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.generics import ListAPIView
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -56,6 +56,12 @@ class DonorMeView(APIView):
         responses={201: DonorProfileSerializer},
     )
     def post(self, request):
+        if getattr(request.user, "is_guest", False):
+            raise DomainError(
+                "NOT_AUTHENTICATED",
+                "Please sign in or create an account to register as a blood donor.",
+                status.HTTP_401_UNAUTHORIZED,
+            )
         serializer = DonorRegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         donor = services.register_donor(request.user, serializer.validated_data)
@@ -128,7 +134,7 @@ class DonorDonationsView(ListAPIView):
 
 
 class PublicDonorSearchView(ListAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
     throttle_classes = [DonorSearchThrottle]
     serializer_class = PublicDonorSearchSerializer
 
@@ -202,20 +208,32 @@ class BloodRequestListCreateView(ListAPIView):
 
 
 class NearbyBloodRequestsView(ListAPIView):
-    permission_classes = [IsAuthenticated]
+    permission_classes = [AllowAny]
     serializer_class = BloodRequestDetailSerializer
 
     def get_queryset(self):
-        donor = _get_donor_or_404(self.request.user)
-        point = parse_location_query(self.request, required=False) or donor.location
-        if point is None:
-            raise DomainError(
-                "VALIDATION_ERROR",
-                "Location coordinates are required.",
-                status.HTTP_400_BAD_REQUEST,
-                {"location": ["Provide lat/lng or update your donor location."]},
+        user = self.request.user
+        donor = getattr(user, "donor_profile", None) if user and user.is_authenticated else None
+        point = parse_location_query(self.request, required=False) or (
+            donor.location if donor is not None else None
+        )
+        if donor is not None and donor.consent_given_at is not None and point is not None:
+            return selectors.nearby_blood_requests_for_donor(donor, point)
+        qs = BloodRequest.objects.filter(status=BloodRequest.Status.OPEN).select_related(
+            "hospital", "district"
+        )
+        if point is not None:
+            from django.contrib.gis.db.models.functions import Distance
+            from django.contrib.gis.measure import D
+
+            qs = (
+                qs.filter(location__dwithin=(point, D(km=50)))
+                .annotate(distance=Distance("location", point))
+                .order_by("distance")
             )
-        return selectors.nearby_blood_requests_for_donor(donor, point)
+        else:
+            qs = qs.order_by("-created_at")
+        return qs[:30]
 
     @extend_schema(
         tags=["Blood Requests"],

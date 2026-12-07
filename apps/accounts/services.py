@@ -125,7 +125,105 @@ def verify_dev_otp(phone: str, otp: str) -> tuple[User, bool, dict[str, str]]:
     return _complete_login_for_phone(phone)
 
 
-def authenticate_password(identifier: str, password: str) -> tuple[User, dict[str, str]]:
+def _transfer_guest_devices(user: User, device_id: str | None) -> None:
+    """Re-assign FCM devices from a guest session to an authenticated real user."""
+    clean_did = (device_id or "").strip()
+    if not clean_did:
+        return
+    Device.objects.filter(device_id=clean_did).update(user=user, is_active=True)
+    guest = User.objects.filter(device_id=clean_did, is_guest=True).exclude(pk=user.pk).first()
+    if guest is not None:
+        Device.objects.filter(user=guest).update(user=user, is_active=True)
+        if user.last_known_location is None and guest.last_known_location is not None:
+            user.last_known_location = guest.last_known_location
+            user.last_location_at = guest.last_location_at
+            user.save(update_fields=["last_known_location", "last_location_at", "updated_at"])
+
+
+def authenticate_guest(validated_data: dict) -> tuple[User, bool, dict[str, str]]:
+    """Create or resume a device-bound guest user with location and FCM token."""
+    from django.contrib.gis.db.models.functions import Distance
+
+    from apps.locations.models import District
+
+    device_id = validated_data["device_id"].strip()
+    fcm_token = (validated_data.get("fcm_token") or "").strip()
+    platform = validated_data.get("platform") or Device.Platform.ANDROID
+    app_version = (validated_data.get("app_version") or "").strip()
+    device_model = (validated_data.get("device_model") or "").strip()
+    location = validated_data.get("location")
+    preferred_language = (validated_data.get("preferred_language") or "").strip()
+
+    now = timezone.now()
+    with transaction.atomic():
+        user = User.objects.filter(device_id=device_id).first()
+        is_new_user = False
+        if user is None:
+            user = User.objects.create_user(
+                device_id=device_id,
+                full_name="Guest",
+                role=User.Role.CITIZEN,
+                is_guest=True,
+                is_active=True,
+                preferred_language=preferred_language or User.Language.EN,
+                last_login=now,
+            )
+            is_new_user = True
+        else:
+            if not user.is_active or user.deleted_at is not None:
+                raise DomainError(
+                    "ACCOUNT_DISABLED",
+                    "This account has been deactivated.",
+                    status.HTTP_403_FORBIDDEN,
+                )
+            user.last_login = now
+
+        update_fields = ["last_login", "updated_at"]
+        if (
+            preferred_language in User.Language.values
+            and user.preferred_language != preferred_language
+        ):
+            user.preferred_language = preferred_language
+            update_fields.append("preferred_language")
+
+        if location is not None:
+            user.last_known_location = location
+            user.last_location_at = now
+            update_fields.extend(["last_known_location", "last_location_at"])
+            if user.district_id is None:
+                nearest = (
+                    District.objects.filter(centroid__isnull=False)
+                    .annotate(dist=Distance("centroid", location))
+                    .order_by("dist")
+                    .first()
+                )
+                if nearest is not None:
+                    user.district = nearest
+                    update_fields.append("district")
+
+        user.save(update_fields=list(dict.fromkeys(update_fields)))
+
+        if fcm_token:
+            Device.objects.update_or_create(
+                fcm_token=fcm_token,
+                defaults={
+                    "user": user,
+                    "device_id": device_id,
+                    "platform": platform,
+                    "app_version": app_version,
+                    "device_model": device_model,
+                    "is_active": True,
+                },
+            )
+
+        get_or_create_notification_preference(user)
+        tokens = issue_jwt_pair(user)
+    return user, is_new_user, tokens
+
+
+def authenticate_password(
+    identifier: str, password: str, *, device_id: str | None = None
+) -> tuple[User, dict[str, str]]:
     """Authenticate by email or phone + password and issue SimpleJWT tokens."""
     clean = identifier.strip()
     user = (
@@ -145,6 +243,7 @@ def authenticate_password(identifier: str, password: str) -> tuple[User, dict[st
         )
     user.last_login = timezone.now()
     user.save(update_fields=["last_login", "updated_at"])
+    _transfer_guest_devices(user, device_id)
     get_or_create_notification_preference(user)
     return user, issue_jwt_pair(user)
 
@@ -187,6 +286,7 @@ def register_user(validated_data: dict) -> tuple[User, dict[str, str]]:
             is_phone_verified=True,
             last_login=timezone.now(),
         )
+        _transfer_guest_devices(user, validated_data.get("device_id"))
         get_or_create_notification_preference(user)
         tokens = issue_jwt_pair(user)
     return user, tokens
@@ -345,6 +445,7 @@ def register_device(user: User, data: dict[str, Any]) -> Device:
     fcm_token = data["fcm_token"]
     defaults = {
         "user": user,
+        "device_id": data.get("device_id") or user.device_id or "",
         "platform": data["platform"],
         "app_version": data.get("app_version", ""),
         "device_model": data.get("device_model", ""),

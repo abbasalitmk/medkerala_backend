@@ -258,7 +258,7 @@ class HospitalRegisterView(APIView):
                 {"district_code": ["District not found."]},
             )
 
-        point = data.get("location") or district.center or Point(76.2673, 9.9816, srid=4326)
+        point = data.get("location") or district.centroid or Point(76.2673, 9.9816, srid=4326)
         hospital = Hospital.objects.create(
             name_en=data["name_en"].strip(),
             name_ml=(data.get("name_ml") or "").strip(),

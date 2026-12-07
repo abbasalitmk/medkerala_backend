@@ -19,8 +19,17 @@ class UserManager(BaseUserManager):
             if isinstance(email, str) and email.strip()
             else None
         )
-        if not clean_phone and not clean_email:
-            raise ValueError("A user must have either a phone number or an email address.")
+        clean_device_id = (
+            extra_fields.get("device_id").strip()
+            if isinstance(extra_fields.get("device_id"), str)
+            and extra_fields.get("device_id").strip()
+            else None
+        )
+        if clean_device_id is not None:
+            extra_fields["device_id"] = clean_device_id
+
+        if not clean_phone and not clean_email and not clean_device_id:
+            raise ValueError("A user must have a phone number, an email address, or a device_id.")
 
         extra_fields.setdefault("is_active", True)
         user = self.model(phone=clean_phone, email=clean_email, **extra_fields)
