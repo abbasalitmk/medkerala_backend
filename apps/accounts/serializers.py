@@ -28,6 +28,7 @@ class MeSerializer(serializers.ModelSerializer):
     donor_profile_id = serializers.SerializerMethodField()
     driver = serializers.SerializerMethodField()
     notification_preferences = serializers.SerializerMethodField()
+    last_known_location = LocationField(read_only=True)
 
     class Meta:
         model = User
@@ -49,6 +50,8 @@ class MeSerializer(serializers.ModelSerializer):
             "donor_profile_id",
             "driver",
             "notification_preferences",
+            "last_known_location",
+            "last_location_at",
         )
 
     def get_avatar_url(self, obj: User) -> str | None:

@@ -71,6 +71,11 @@
             {% if row.user.district %} · {{ row.user.district.name_en }}{% endif %}
             · {{ row.user.get_role_display }}
           </div>
+          {% if row.user.last_known_location %}
+          <div class="text-[11px] text-slate-400 font-mono mt-0.5">
+            GPS: {{ row.user.last_known_location.y|floatformat:4 }}, {{ row.user.last_known_location.x|floatformat:4 }}{% if row.user.last_location_at %} · {{ row.user.last_location_at|date:"d M H:i" }}{% endif %}
+          </div>
+          {% endif %}
         </td>
         <td class="px-4 py-3 font-mono text-xs whitespace-nowrap">
           {{ row.display_phone }}

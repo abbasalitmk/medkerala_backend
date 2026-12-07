@@ -140,12 +140,22 @@ def _transfer_guest_devices(user: User, device_id: str | None) -> None:
             user.save(update_fields=["last_known_location", "last_location_at", "updated_at"])
 
 
-def authenticate_guest(validated_data: dict) -> tuple[User, bool, dict[str, str]]:
-    """Create or resume a device-bound guest user with location and FCM token."""
+def _detect_nearest_district(location: Point):
+    """Return the nearest Kerala District for a PostGIS point, or None."""
     from django.contrib.gis.db.models.functions import Distance
 
     from apps.locations.models import District
 
+    return (
+        District.objects.filter(centroid__isnull=False)
+        .annotate(dist=Distance("centroid", location))
+        .order_by("dist")
+        .first()
+    )
+
+
+def authenticate_guest(validated_data: dict) -> tuple[User, bool, dict[str, str]]:
+    """Create or resume a device-bound guest user with location and FCM token."""
     device_id = validated_data["device_id"].strip()
     fcm_token = (validated_data.get("fcm_token") or "").strip()
     platform = validated_data.get("platform") or Device.Platform.ANDROID
@@ -190,13 +200,8 @@ def authenticate_guest(validated_data: dict) -> tuple[User, bool, dict[str, str]
             user.last_known_location = location
             user.last_location_at = now
             update_fields.extend(["last_known_location", "last_location_at"])
-            if user.district_id is None:
-                nearest = (
-                    District.objects.filter(centroid__isnull=False)
-                    .annotate(dist=Distance("centroid", location))
-                    .order_by("dist")
-                    .first()
-                )
+            if user.is_guest or user.district_id is None:
+                nearest = _detect_nearest_district(location)
                 if nearest is not None:
                     user.district = nearest
                     update_fields.append("district")
@@ -393,12 +398,18 @@ def upload_avatar(user: User, uploaded_file) -> User:
 
 
 def update_user_location(user: User, point: Point) -> None:
-    """Update user's coarse location and sync donor profile location if present."""
+    """Update user's coarse location, auto-detect district if needed, and sync donor location."""
     now = timezone.now()
     with transaction.atomic():
+        update_fields = ["last_known_location", "last_location_at", "updated_at"]
         user.last_known_location = point
         user.last_location_at = now
-        user.save(update_fields=["last_known_location", "last_location_at", "updated_at"])
+        if user.is_guest or user.district_id is None:
+            nearest = _detect_nearest_district(point)
+            if nearest is not None:
+                user.district = nearest
+                update_fields.append("district")
+        user.save(update_fields=update_fields)
 
         donor = getattr(user, "donor_profile", None)
         if donor is not None:

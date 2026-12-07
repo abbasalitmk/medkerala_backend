@@ -292,12 +292,26 @@ def test_guest_session_fcm_location_and_donor_auth_guard(api_client):
     assert body["is_new_user"] is True
     assert body["user"]["is_guest"] is True
     assert body["user"]["device_id"] == "android-device-xyz-001"
+    assert body["user"]["last_known_location"]["lat"] == pytest.approx(9.9816, abs=1e-4)
+    assert body["user"]["last_known_location"]["lng"] == pytest.approx(76.2673, abs=1e-4)
+    assert body["user"]["last_location_at"] is not None
     assert Device.objects.filter(
         fcm_token="guest-fcm-token-001", device_id="android-device-xyz-001", is_active=True
     ).exists()
 
-    # Guest can browse normally (ambulances nearby, donor search, blood requests)
+    # Guest can update stored location via PATCH /me/location/
     api_client.credentials(HTTP_AUTHORIZATION=f"Bearer {body['access']}")
+    loc_upd = api_client.patch(
+        "/api/v1/me/location/",
+        {"location": {"lat": 11.2588, "lng": 75.7804}},
+        format="json",
+    )
+    assert loc_upd.status_code == 204
+    me_after = api_client.get("/api/v1/me/").json()
+    assert me_after["last_known_location"]["lat"] == pytest.approx(11.2588, abs=1e-4)
+    assert me_after["last_known_location"]["lng"] == pytest.approx(75.7804, abs=1e-4)
+
+    # Guest can browse normally (ambulances nearby, donor search, blood requests)
     assert (
         api_client.get("/api/v1/donors/search/?blood_group=O%2B&lat=9.9816&lng=76.2673").status_code
         == 200
