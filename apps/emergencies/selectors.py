@@ -1,6 +1,5 @@
 from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point
-from django.contrib.gis.measure import D
 from django.db.models import OuterRef, Prefetch, Subquery, Value
 from django.db.models.functions import Coalesce
 
@@ -12,13 +11,12 @@ def suitable_hospitals(
     emergency_type: EmergencyType,
     point: Point,
     *,
-    radius_km: int = 25,
-    limit: int = 20,
+    radius_km: int | None = None,
+    limit: int = 100,
 ) -> tuple[list[Hospital], bool]:
-    """Find suitable hospitals matching required facilities, with partial fallback."""
+    """Return all active verified emergency hospitals ranked by facility match and distance."""
     required_codes = set(emergency_type.required_facilities.values_list("code", flat=True))
     preferred_spec_ids = set(emergency_type.preferred_specialties.values_list("id", flat=True))
-    radius = min(max(int(radius_km), 1), 100)
 
     icu_sq = BedAvailability.objects.filter(
         hospital_id=OuterRef("pk"),
@@ -30,7 +28,6 @@ def suitable_hospitals(
             is_active=True,
             is_verified=True,
             has_emergency_dept=True,
-            location__dwithin=(point, D(km=radius)),
         )
         .select_related("district")
         .annotate(
@@ -47,7 +44,7 @@ def suitable_hospitals(
                 to_attr="available_facilities_list",
             ),
         )
-        .order_by("distance")[:100]
+        .order_by("distance")
     )
 
     full_matches: list[Hospital] = []
@@ -70,9 +67,11 @@ def suitable_hospitals(
         else:
             partial_matches.append(hosp)
 
-    if full_matches:
-        full_matches.sort(key=lambda h: (round(float(h.distance.km), 1), h._rank_key[2]))
-        return full_matches[:limit], False
-
+    full_matches.sort(key=lambda h: (round(float(h.distance.km), 1), h._rank_key[2]))
     partial_matches.sort(key=lambda h: h._rank_key)
+
+    if full_matches:
+        combined = full_matches + partial_matches
+        return combined[:limit], False
+
     return partial_matches[:limit], True

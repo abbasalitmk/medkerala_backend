@@ -88,8 +88,16 @@ def test_hospital_search_filters_ordering_and_query_count(
         location=Point(76.2680, 9.9820, srid=4326),
     )
 
-    # Missing lat/lng and missing district -> 400
-    assert api_client.get("/api/v1/hospitals/").status_code == 400
+    # Without lat/lng returns all verified active hospitals sorted by name
+    all_resp = api_client.get("/api/v1/hospitals/")
+    assert all_resp.status_code == 200
+    assert all_resp.json()["count"] == 2
+
+    # With lat/lng returns ALL matching hospitals sorted nearest-first (no radius cutoff)
+    sorted_resp = api_client.get("/api/v1/hospitals/?lat=9.9816&lng=76.2673")
+    assert sorted_resp.status_code == 200
+    sorted_names = [h["name"] for h in sorted_resp.json()["results"]]
+    assert sorted_names == ["Near Care Hospital", "Far General Hospital"]
 
     with django_assert_max_num_queries(5):
         resp = api_client.get(

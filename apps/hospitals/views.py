@@ -88,14 +88,6 @@ class HospitalListView(ListAPIView):
 
     def get_queryset(self):
         point = parse_location_query(self.request, required=False)
-        district = self.request.query_params.get("district")
-        if point is None and not district:
-            raise DomainError(
-                "VALIDATION_ERROR",
-                "Either lat/lng or district is required.",
-                status.HTTP_400_BAD_REQUEST,
-                {"location": ["Provide lat and lng query params, or a district code."]},
-            )
         return selectors.search_hospitals(self.request.query_params, point=point)
 
     @extend_schema(tags=["Hospitals"], summary="Search nearby or district hospitals")

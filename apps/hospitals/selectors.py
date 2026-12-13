@@ -1,6 +1,5 @@
 from django.contrib.gis.db.models.functions import Distance
 from django.contrib.gis.geos import Point
-from django.contrib.gis.measure import D
 from django.contrib.postgres.search import TrigramSimilarity
 from django.db.models import Exists, OuterRef, Prefetch, Q, QuerySet, Subquery, Value
 from django.db.models.functions import Coalesce
@@ -27,18 +26,11 @@ def _parse_bool(raw: str | None) -> bool | None:
 
 
 def search_hospitals(params: dict, point: Point | None = None) -> QuerySet[Hospital]:
-    """Geo + multi-criteria hospital search matching API spec §5."""
+    """Show all matching active verified hospitals, sorted nearest-first when location provided."""
     qs = Hospital.objects.filter(is_active=True, is_verified=True).select_related("district")
 
     if point is not None:
-        try:
-            radius_km = int(params.get("radius_km") or 10)
-        except (TypeError, ValueError):
-            radius_km = 10
-        radius_km = min(max(radius_km, 1), 100)
-        qs = qs.filter(location__dwithin=(point, D(km=radius_km))).annotate(
-            distance=Distance("location", point)
-        )
+        qs = qs.annotate(distance=Distance("location", point))
 
     hospital_type_raw = params.get("hospital_type")
     if hospital_type_raw:
@@ -170,14 +162,7 @@ def search_blood_banks(params: dict, point: Point | None = None) -> QuerySet[Hos
     )
 
     if point is not None:
-        try:
-            radius_km = int(params.get("radius_km") or 25)
-        except (TypeError, ValueError):
-            radius_km = 25
-        radius_km = min(max(radius_km, 1), 100)
-        qs = qs.filter(location__dwithin=(point, D(km=radius_km))).annotate(
-            distance=Distance("location", point)
-        )
+        qs = qs.annotate(distance=Distance("location", point))
 
     raw_group = (params.get("blood_group") or "").strip().upper()
     db_group = BLOOD_GROUP_DISPLAY_TO_DB.get(raw_group, raw_group)

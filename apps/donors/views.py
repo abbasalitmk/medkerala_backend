@@ -140,17 +140,18 @@ class PublicDonorSearchView(ListAPIView):
 
     def get_queryset(self):
         raw_group = (self.request.query_params.get("blood_group") or "").strip().upper()
-        db_group = BLOOD_GROUP_DISPLAY_TO_DB.get(raw_group, raw_group)
-        if db_group not in BLOOD_GROUP_DISPLAY_TO_DB.values():
-            raise DomainError(
-                "VALIDATION_ERROR",
-                "Valid blood_group query parameter is required.",
-                status.HTTP_400_BAD_REQUEST,
-                {"blood_group": ["Specify a valid blood group (e.g. O+, AB-)."]},
-            )
-        point = parse_location_query(self.request, required=True)
-        radius_km = int(self.request.query_params.get("radius_km") or 10)
-        return selectors.search_public_donors(db_group, point, radius_km=radius_km)
+        db_group = None
+        if raw_group and raw_group != "ALL":
+            db_group = BLOOD_GROUP_DISPLAY_TO_DB.get(raw_group, raw_group)
+            if db_group not in BLOOD_GROUP_DISPLAY_TO_DB.values():
+                raise DomainError(
+                    "VALIDATION_ERROR",
+                    "Valid blood_group query parameter is required.",
+                    status.HTTP_400_BAD_REQUEST,
+                    {"blood_group": ["Specify a valid blood group (e.g. O+, AB-)."]},
+                )
+        point = parse_location_query(self.request, required=False)
+        return selectors.search_public_donors(db_group, point)
 
     @extend_schema(tags=["Donors"], summary="Privacy-safe donor availability search")
     def get(self, request, *args, **kwargs):
@@ -219,21 +220,18 @@ class NearbyBloodRequestsView(ListAPIView):
         )
         if donor is not None and donor.consent_given_at is not None and point is not None:
             return selectors.nearby_blood_requests_for_donor(donor, point)
-        qs = BloodRequest.objects.filter(status=BloodRequest.Status.OPEN).select_related(
-            "hospital", "district"
-        )
+        qs = BloodRequest.objects.filter(
+            status__in=BloodRequest.OPEN_STATUSES
+        ).select_related("hospital", "district")
         if point is not None:
             from django.contrib.gis.db.models.functions import Distance
-            from django.contrib.gis.measure import D
 
-            qs = (
-                qs.filter(location__dwithin=(point, D(km=50)))
-                .annotate(distance=Distance("location", point))
-                .order_by("distance")
+            qs = qs.annotate(distance=Distance("location", point)).order_by(
+                "distance", "-created_at"
             )
         else:
             qs = qs.order_by("-created_at")
-        return qs[:30]
+        return qs
 
     @extend_schema(
         tags=["Blood Requests"],

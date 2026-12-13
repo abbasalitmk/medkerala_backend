@@ -90,12 +90,85 @@ def compute_route(origin: Point, dest: Point) -> RouteResult:
     return result
 
 
+def _extract_google_address(first: dict, fallback_address: str, fallback_locality: str) -> dict:
+    address = first.get("formatted_address") or fallback_address
+    road = ""
+    sublocality = ""
+    locality = fallback_locality
+    pincode = ""
+    state = "Kerala"
+
+    for comp in first.get("address_components", []):
+        types = set(comp.get("types") or [])
+        name = comp.get("long_name") or ""
+        if "route" in types and not road:
+            road = name
+        elif (
+            "sublocality_level_1" in types or "sublocality" in types or "neighborhood" in types
+        ) and not sublocality:
+            sublocality = name
+        elif "locality" in types:
+            locality = name
+        elif "postal_code" in types and not pincode:
+            pincode = name
+        elif "administrative_area_level_1" in types and name:
+            state = name
+
+    return {
+        "address": address,
+        "road": road,
+        "sublocality": sublocality,
+        "locality": locality,
+        "pincode": pincode,
+        "state": state,
+    }
+
+
+def _extract_nominatim_address(data: dict, fallback_address: str, fallback_locality: str) -> dict:
+    addr = data.get("address") or {}
+    road = addr.get("road") or addr.get("pedestrian") or addr.get("residential") or ""
+    sublocality = (
+        addr.get("suburb")
+        or addr.get("neighbourhood")
+        or addr.get("quarter")
+        or addr.get("village")
+        or addr.get("hamlet")
+        or ""
+    )
+    locality = (
+        addr.get("city")
+        or addr.get("town")
+        or addr.get("municipality")
+        or addr.get("county")
+        or addr.get("state_district")
+        or fallback_locality
+    )
+    pincode = addr.get("postcode") or ""
+    state = addr.get("state") or "Kerala"
+
+    parts = [p for p in [road, sublocality, locality, state, pincode] if p]
+    deduped: list[str] = []
+    for p in parts:
+        if not any(p.lower() == existing.lower() for existing in deduped):
+            deduped.append(p)
+    address = ", ".join(deduped) if deduped else (data.get("display_name") or fallback_address)
+
+    return {
+        "address": address,
+        "road": road,
+        "sublocality": sublocality,
+        "locality": locality,
+        "pincode": pincode,
+        "state": state,
+    }
+
+
 def reverse_geocode(lat: float, lng: float) -> dict:
-    """Reverse geocode coordinates via Google Geocoding API (cached 24h) + District lookup."""
+    """Reverse geocode via Google/Nominatim (cached 24h) with district fallback."""
     from apps.locations.models import District
     from apps.locations.serializers import DistrictMiniSerializer
 
-    cache_key = f"rgeo:{round(lat, 4)}:{round(lng, 4)}"
+    cache_key = f"rgeo:v2:{round(lat, 4)}:{round(lng, 4)}"
     cached = cache.get(cache_key)
     if cached is not None:
         return cached
@@ -104,32 +177,77 @@ def reverse_geocode(lat: float, lng: float) -> dict:
     nearest_district = (
         District.objects.annotate(dist=Distance("centroid", pt)).order_by("dist").first()
     )
-    address = f"{lat:.4f}, {lng:.4f}"
-    locality = nearest_district.name_en if nearest_district else ""
+    district_name = nearest_district.name_en if nearest_district else ""
+    fallback_address = f"{district_name}, Kerala" if district_name else f"{lat:.4f}, {lng:.4f}"
+    details = {
+        "address": fallback_address,
+        "road": "",
+        "sublocality": "",
+        "locality": district_name,
+        "pincode": "",
+        "state": "Kerala",
+    }
 
+    resolved = False
     api_key = getattr(settings, "GOOGLE_MAPS_SERVER_KEY", "")
     if api_key:
         try:
             resp = httpx.get(
                 "https://maps.googleapis.com/maps/api/geocode/json",
                 params={"latlng": f"{lat},{lng}", "key": api_key},
-                timeout=2.0,
+                timeout=2.5,
             )
             resp.raise_for_status()
             results = resp.json().get("results") or []
             if results:
-                address = results[0].get("formatted_address", address)
-                for comp in results[0].get("address_components", []):
-                    if "locality" in comp.get("types", []):
-                        locality = comp.get("long_name", locality)
-                        break
+                details = _extract_google_address(results[0], fallback_address, district_name)
+                resolved = True
         except Exception as exc:
-            logger.warning("Reverse geocode API failed; using fallback: %s", exc)
+            logger.warning("Google reverse geocode failed; trying fallback: %s", exc)
+
+    if not resolved:
+        try:
+            resp = httpx.get(
+                "https://nominatim.openstreetmap.org/reverse",
+                params={
+                    "format": "jsonv2",
+                    "lat": f"{lat:.6f}",
+                    "lon": f"{lng:.6f}",
+                    "addressdetails": 1,
+                    "accept-language": "en",
+                },
+                headers={"User-Agent": "MedKerala/1.0 (https://medkerala.abbasali.cloud)"},
+                timeout=2.5,
+            )
+            resp.raise_for_status()
+            body = resp.json()
+            if isinstance(body, dict) and (body.get("address") or body.get("display_name")):
+                details = _extract_nominatim_address(body, fallback_address, district_name)
+        except Exception as exc:
+            logger.warning("Nominatim reverse geocode failed; using district fallback: %s", exc)
+
+    short_parts = [
+        p
+        for p in [details["sublocality"] or details["road"], details["locality"] or district_name]
+        if p
+    ]
+    short_deduped: list[str] = []
+    for p in short_parts:
+        if not any(p.lower() == existing.lower() for existing in short_deduped):
+            short_deduped.append(p)
+    short_address = ", ".join(short_deduped) if short_deduped else details["address"]
 
     payload = {
-        "address": address,
-        "locality": locality,
+        "address": details["address"],
+        "short_address": short_address,
+        "road": details["road"],
+        "sublocality": details["sublocality"],
+        "locality": details["locality"] or district_name,
+        "pincode": details["pincode"],
+        "state": details["state"],
         "district": DistrictMiniSerializer(nearest_district).data if nearest_district else None,
+        "lat": round(lat, 6),
+        "lng": round(lng, 6),
     }
     cache.set(cache_key, payload, timeout=GEOCODE_CACHE_TTL)
     return payload

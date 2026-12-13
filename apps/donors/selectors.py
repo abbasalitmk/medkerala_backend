@@ -49,36 +49,37 @@ def find_matching_donors(
 
 
 def search_public_donors(
-    blood_group: str,
-    point: Point,
-    radius_km: int = 10,
+    blood_group: str | None,
+    point: Point | None,
+    radius_km: int | None = None,
 ) -> QuerySet[DonorProfile]:
-    """Privacy-safe donor search returning exact blood group matches only."""
+    """Privacy-safe donor search returning all matching eligible donors sorted by location."""
     today = timezone.localdate()
-    radius = min(max(int(radius_km), 1), 50)
-    return (
-        DonorProfile.objects.filter(
-            is_available=True,
-            consent_given_at__isnull=False,
-            user__is_active=True,
-            user__deleted_at__isnull=True,
-            blood_group=blood_group,
-            next_eligible_date__lte=today,
-            location__isnull=False,
-            location__dwithin=(point, D(km=radius)),
-        )
-        .select_related("user")
-        .annotate(distance=Distance("location", point))
-        .order_by("distance")
-    )
+    qs = DonorProfile.objects.filter(
+        is_available=True,
+        consent_given_at__isnull=False,
+        user__is_active=True,
+        user__deleted_at__isnull=True,
+        next_eligible_date__lte=today,
+        location__isnull=False,
+    ).select_related("user")
+
+    if blood_group:
+        qs = qs.filter(blood_group=blood_group)
+
+    if point is not None:
+        qs = qs.annotate(distance=Distance("location", point)).order_by("distance")
+    else:
+        qs = qs.order_by("-updated_at")
+    return qs
 
 
 def nearby_blood_requests_for_donor(
     donor: DonorProfile,
     point: Point,
-    radius_km: int = 50,
+    radius_km: int | None = None,
 ) -> QuerySet[BloodRequest]:
-    """Return open requests compatible with donor's group within 50 km."""
+    """Return all open compatible requests sorted nearest-first by location."""
     compat_recipients = compatible_recipient_groups(donor.blood_group)
     my_resp_sq = DonorResponse.objects.filter(
         blood_request_id=OuterRef("pk"),
@@ -90,7 +91,6 @@ def nearby_blood_requests_for_donor(
             status__in=BloodRequest.OPEN_STATUSES,
             expires_at__gt=timezone.now(),
             blood_group__in=compat_recipients,
-            location__dwithin=(point, D(km=min(max(int(radius_km), 1), 50))),
         )
         .exclude(requester_id=donor.user_id)
         .select_related("hospital", "district")

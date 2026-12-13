@@ -37,13 +37,12 @@ class NearbyAmbulancesView(APIView):
     )
     def get(self, request):
         point = parse_location_query(request, required=True)
-        radius_km = int(request.query_params.get("radius_km") or 15)
         vehicle_type = request.query_params.get("vehicle_type")
         qs = selectors.find_nearby_ambulances(
             point,
-            radius_km=radius_km,
+            radius_km=None,
             vehicle_type=vehicle_type,
-            limit=30,
+            limit=50,
         )
         return Response(NearbyAmbulanceSerializer(qs, many=True).data)
 

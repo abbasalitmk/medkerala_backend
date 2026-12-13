@@ -60,8 +60,7 @@ class EmergencyTypeHospitalsView(APIView):
     def get(self, request, code: str):
         em_type = get_object_or_404(EmergencyType, code=code.upper(), is_active=True)
         point = parse_location_query(request, required=True)
-        radius_km = int(request.query_params.get("radius_km") or 25)
-        hospitals, is_partial = selectors.suitable_hospitals(em_type, point, radius_km=radius_km)
+        hospitals, is_partial = selectors.suitable_hospitals(em_type, point)
         data = SuitableHospitalSerializer(
             hospitals,
             many=True,
@@ -88,6 +87,19 @@ class HelplineListView(APIView):
         dist = request.query_params.get("district")
         if dist:
             qs = qs.filter(Q(district__isnull=True) | Q(district__code__iexact=dist))
+        point = parse_location_query(request, required=False)
+        if point is not None:
+            from django.contrib.gis.db.models.functions import Distance
+            from django.db.models import Case, IntegerField, Value, When
+
+            qs = qs.annotate(
+                is_district_specific=Case(
+                    When(district__isnull=True, then=Value(0)),
+                    default=Value(1),
+                    output_field=IntegerField(),
+                ),
+                district_distance=Distance("district__centroid", point),
+            ).order_by("is_district_specific", "district_distance", "priority", "name_en")
         return Response(HelplineSerializer(qs, many=True).data)
 
 
