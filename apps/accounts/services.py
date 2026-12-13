@@ -80,8 +80,18 @@ def _complete_login_for_phone(
     return user, is_new_user, tokens
 
 
-def authenticate_firebase(id_token: str) -> tuple[User, bool, dict[str, str]]:
-    """Verify Firebase ID token and issue Med Kerala JWTs."""
+def authenticate_firebase(
+    id_token: str,
+    *,
+    device_id: str | None = None,
+    fcm_token: str | None = None,
+    platform: str = Device.Platform.ANDROID,
+    full_name: str | None = None,
+    phone: str | None = None,
+    preferred_language: str | None = None,
+) -> tuple[User, bool, dict[str, str]]:
+    """Verify Firebase ID token (Google, Email/Password, or Phone), upgrade any
+    device-bound guest user, bind FCM token, and issue Med Kerala JWTs."""
     try:
         claims = verify_id_token(id_token)
     except Exception as exc:
@@ -92,16 +102,138 @@ def authenticate_firebase(id_token: str) -> tuple[User, bool, dict[str, str]]:
             status.HTTP_401_UNAUTHORIZED,
         ) from exc
 
-    phone = claims.get("phone_number")
-    uid = claims.get("uid") or claims.get("sub")
-    if not phone:
+    uid = (claims.get("uid") or claims.get("sub") or "").strip()
+    token_phone = (claims.get("phone_number") or "").strip() or None
+    token_email = (claims.get("email") or "").strip().lower() or None
+    token_name = (claims.get("name") or "").strip()
+    sign_in_provider = (claims.get("firebase") or {}).get("sign_in_provider", "")
+
+    if not uid:
         raise DomainError(
             "FIREBASE_TOKEN_INVALID",
-            "Firebase token does not include a verified phone number.",
+            "Firebase token is missing a valid user ID.",
+            status.HTTP_401_UNAUTHORIZED,
+        )
+    if sign_in_provider == "anonymous" or (not token_phone and not token_email):
+        raise DomainError(
+            "FIREBASE_TOKEN_INVALID",
+            "Firebase token must belong to a verified Email, Google, or Phone account.",
             status.HTTP_401_UNAUTHORIZED,
         )
 
-    return _complete_login_for_phone(phone, firebase_uid=uid)
+    clean_phone = token_phone or ((phone or "").strip() or None)
+    clean_name = (full_name or token_name or "").strip()
+    clean_did = (device_id or "").strip() or None
+    clean_fcm = (fcm_token or "").strip() or None
+    now = timezone.now()
+
+    with transaction.atomic():
+        user = User.objects.filter(firebase_uid=uid).first()
+        if user is None and token_email:
+            user = User.objects.filter(email__iexact=token_email).first()
+        if user is None and clean_phone:
+            user = User.objects.filter(phone=clean_phone).first()
+
+        is_new_user = False
+
+        if user is not None:
+            if not user.is_active or user.deleted_at is not None:
+                raise DomainError(
+                    "ACCOUNT_DISABLED",
+                    "This account has been disabled.",
+                    status.HTTP_403_FORBIDDEN,
+                )
+            update_fields = ["last_login", "updated_at"]
+            user.last_login = now
+            if user.is_guest:
+                user.is_guest = False
+                update_fields.append("is_guest")
+            if user.firebase_uid != uid:
+                user.firebase_uid = uid
+                update_fields.append("firebase_uid")
+            if token_email and not user.email:
+                user.email = token_email
+                update_fields.append("email")
+            if clean_phone and not user.phone:
+                if not User.objects.filter(phone=clean_phone).exclude(pk=user.pk).exists():
+                    user.phone = clean_phone
+                    update_fields.append("phone")
+            if token_phone and not user.is_phone_verified:
+                user.is_phone_verified = True
+                update_fields.append("is_phone_verified")
+            if clean_name and (not user.full_name or user.full_name == "Guest"):
+                user.full_name = clean_name[:120]
+                update_fields.append("full_name")
+            if preferred_language in User.Language.values:
+                user.preferred_language = preferred_language
+                update_fields.append("preferred_language")
+            user.save(update_fields=list(dict.fromkeys(update_fields)))
+            _transfer_guest_devices(user, clean_did)
+        else:
+            # Upgrade an existing device-bound guest user in-place when available.
+            guest = (
+                User.objects.filter(device_id=clean_did, is_guest=True).first()
+                if clean_did
+                else None
+            )
+            if guest is not None and guest.is_active and guest.deleted_at is None:
+                user = guest
+                user.is_guest = False
+                user.firebase_uid = uid
+                if token_email:
+                    user.email = token_email
+                if clean_phone and not User.objects.filter(phone=clean_phone).exists():
+                    user.phone = clean_phone
+                user.is_phone_verified = bool(token_phone)
+                user.full_name = (
+                    clean_name[:120]
+                    if clean_name
+                    else (token_email.split("@")[0][:120] if token_email else "")
+                )
+                if preferred_language in User.Language.values:
+                    user.preferred_language = preferred_language
+                user.last_login = now
+                user.save()
+                is_new_user = True
+            else:
+                safe_phone = (
+                    clean_phone
+                    if (clean_phone and not User.objects.filter(phone=clean_phone).exists())
+                    else None
+                )
+                user = User.objects.create_user(
+                    phone=safe_phone,
+                    email=token_email,
+                    firebase_uid=uid,
+                    full_name=clean_name[:120]
+                    if clean_name
+                    else (token_email.split("@")[0][:120] if token_email else ""),
+                    preferred_language=(
+                        preferred_language
+                        if preferred_language in User.Language.values
+                        else User.Language.EN
+                    ),
+                    is_guest=False,
+                    is_phone_verified=bool(token_phone),
+                    last_login=now,
+                )
+                _transfer_guest_devices(user, clean_did)
+                is_new_user = True
+
+        if clean_fcm:
+            Device.objects.update_or_create(
+                fcm_token=clean_fcm,
+                defaults={
+                    "user": user,
+                    "device_id": clean_did or user.device_id or "",
+                    "platform": platform or Device.Platform.ANDROID,
+                    "is_active": True,
+                },
+            )
+
+        get_or_create_notification_preference(user)
+        tokens = issue_jwt_pair(user)
+    return user, is_new_user, tokens
 
 
 def request_dev_otp(phone: str) -> dict[str, str]:
@@ -157,6 +289,7 @@ def _detect_nearest_district(location: Point):
 def authenticate_guest(validated_data: dict) -> tuple[User, bool, dict[str, str]]:
     """Create or resume a device-bound guest user with location and FCM token."""
     device_id = validated_data["device_id"].strip()
+    firebase_uid = (validated_data.get("firebase_uid") or "").strip() or None
     fcm_token = (validated_data.get("fcm_token") or "").strip()
     platform = validated_data.get("platform") or Device.Platform.ANDROID
     app_version = (validated_data.get("app_version") or "").strip()
@@ -189,6 +322,13 @@ def authenticate_guest(validated_data: dict) -> tuple[User, bool, dict[str, str]
             user.last_login = now
 
         update_fields = ["last_login", "updated_at"]
+        if (
+            firebase_uid
+            and user.firebase_uid != firebase_uid
+            and not User.objects.filter(firebase_uid=firebase_uid).exclude(pk=user.pk).exists()
+        ):
+            user.firebase_uid = firebase_uid
+            update_fields.append("firebase_uid")
         if (
             preferred_language in User.Language.values
             and user.preferred_language != preferred_language
@@ -279,19 +419,42 @@ def register_user(validated_data: dict) -> tuple[User, dict[str, str]]:
     if district_code:
         district = District.objects.filter(code=district_code).first()
 
+    clean_did = (validated_data.get("device_id") or "").strip() or None
+    now = timezone.now()
+
     with transaction.atomic():
-        user = User.objects.create_user(
-            phone=phone,
-            email=email,
-            password=validated_data["password"],
-            full_name=validated_data["full_name"].strip(),
-            district=district,
-            preferred_language=validated_data.get("preferred_language", User.Language.EN),
-            role=User.Role.CITIZEN,
-            is_phone_verified=True,
-            last_login=timezone.now(),
+        guest = (
+            User.objects.filter(device_id=clean_did, is_guest=True).first()
+            if clean_did
+            else None
         )
-        _transfer_guest_devices(user, validated_data.get("device_id"))
+        if guest is not None and guest.is_active and guest.deleted_at is None:
+            user = guest
+            user.is_guest = False
+            user.phone = phone
+            user.email = email
+            user.full_name = validated_data["full_name"].strip()
+            if district is not None:
+                user.district = district
+            user.preferred_language = validated_data.get("preferred_language", User.Language.EN)
+            user.role = User.Role.CITIZEN
+            user.is_phone_verified = True
+            user.last_login = now
+            user.set_password(validated_data["password"])
+            user.save()
+        else:
+            user = User.objects.create_user(
+                phone=phone,
+                email=email,
+                password=validated_data["password"],
+                full_name=validated_data["full_name"].strip(),
+                district=district,
+                preferred_language=validated_data.get("preferred_language", User.Language.EN),
+                role=User.Role.CITIZEN,
+                is_phone_verified=True,
+                last_login=now,
+            )
+            _transfer_guest_devices(user, clean_did)
         get_or_create_notification_preference(user)
         tokens = issue_jwt_pair(user)
     return user, tokens

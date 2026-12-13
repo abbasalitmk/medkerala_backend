@@ -52,6 +52,38 @@ def _publish_realtime_notification(user_id, notification: Notification) -> None:
     except Exception:
         logger.debug("Realtime notification publish skipped", exc_info=True)
 
+    # Also mirror realtime notification to Cloud Firestore (`users/{uid}/notifications`)
+    # when the user has a linked Firebase UID and Firebase Admin is configured.
+    try:
+        firebase_uid = getattr(notification.user, "firebase_uid", None)
+        if not firebase_uid:
+            return
+        from apps.accounts.firebase import get_firestore_client
+
+        fs_client = get_firestore_client()
+        if fs_client is None:
+            return
+        (
+            fs_client.collection("users")
+            .document(firebase_uid)
+            .collection("notifications")
+            .document(str(notification.id))
+            .set(
+                {
+                    "title": notification.title,
+                    "body": notification.body,
+                    "type": notification.type,
+                    "priority": notification.priority,
+                    "data": notification.data or {},
+                    "isRead": notification.is_read,
+                    "createdAt": notification.created_at,
+                },
+                merge=True,
+            )
+        )
+    except Exception:
+        logger.debug("Firestore notification mirror skipped", exc_info=True)
+
 
 def notify(
     user_ids: list,

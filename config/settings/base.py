@@ -257,6 +257,11 @@ SPECTACULAR_SETTINGS = {
 PUBLIC_API_DOCS = env.bool("PUBLIC_API_DOCS", default=False)
 
 # Integrations & feature flags
+# Prefer env-var Firebase credentials in production (Hostinger) so no JSON file is committed.
+FIREBASE_CREDENTIALS_JSON = env.str("FIREBASE_CREDENTIALS_JSON", default="")
+FIREBASE_PROJECT_ID = env.str("FIREBASE_PROJECT_ID", default="")
+FIREBASE_CLIENT_EMAIL = env.str("FIREBASE_CLIENT_EMAIL", default="")
+FIREBASE_PRIVATE_KEY = env.str("FIREBASE_PRIVATE_KEY", default="")
 FIREBASE_CREDENTIALS_PATH = env.str("FIREBASE_CREDENTIALS_PATH", default="")
 GOOGLE_MAPS_SERVER_KEY = env.str("GOOGLE_MAPS_SERVER_KEY", default="")
 MAP_TILE_URL = env.str(

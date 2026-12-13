@@ -1,9 +1,14 @@
-# ---- Secrets ----
+# ---- Secrets & Firebase configs (never commit JSON/secrets) ----
 .env
 .env.*
 !.env.example
 .mcp.json
 firebase-service-account*.json
+*-firebase-adminsdk-*.json
+firebase.json
+.firebaserc
+google-services.json
+GoogleService-Info.plist
 *.pem
 *.key
 

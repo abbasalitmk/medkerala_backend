@@ -34,7 +34,7 @@ class FirebaseLoginView(APIView):
 
     @extend_schema(
         tags=["Auth"],
-        summary="Authenticate with Firebase phone ID token",
+        summary="Authenticate with Firebase ID token (Google, Email, Phone) & upgrade guest",
         request=FirebaseLoginSerializer,
         responses={200: AuthResponseSerializer},
     )
@@ -42,7 +42,13 @@ class FirebaseLoginView(APIView):
         serializer = FirebaseLoginSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         user, is_new_user, tokens = services.authenticate_firebase(
-            serializer.validated_data["id_token"]
+            serializer.validated_data["id_token"],
+            device_id=serializer.validated_data.get("device_id"),
+            fcm_token=serializer.validated_data.get("fcm_token"),
+            platform=serializer.validated_data.get("platform") or "android",
+            full_name=serializer.validated_data.get("full_name"),
+            phone=serializer.validated_data.get("phone"),
+            preferred_language=serializer.validated_data.get("preferred_language"),
         )
         return Response(
             {

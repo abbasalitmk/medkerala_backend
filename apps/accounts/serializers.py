@@ -107,6 +107,16 @@ class AvatarUploadSerializer(serializers.Serializer):
 
 class FirebaseLoginSerializer(serializers.Serializer):
     id_token = serializers.CharField()
+    device_id = serializers.CharField(max_length=128, required=False, allow_blank=True)
+    fcm_token = serializers.CharField(required=False, allow_blank=True, allow_null=True)
+    platform = serializers.ChoiceField(
+        choices=Device.Platform.choices, default=Device.Platform.ANDROID, required=False
+    )
+    full_name = serializers.CharField(max_length=120, required=False, allow_blank=True)
+    phone = serializers.CharField(max_length=16, required=False, allow_blank=True)
+    preferred_language = serializers.ChoiceField(
+        choices=User.Language.choices, required=False, allow_blank=True
+    )
 
 
 class DevOtpRequestSerializer(serializers.Serializer):
@@ -138,6 +148,9 @@ class RegisterUserSerializer(serializers.Serializer):
 
 class GuestSessionSerializer(serializers.Serializer):
     device_id = serializers.CharField(max_length=128)
+    firebase_uid = serializers.CharField(
+        max_length=128, required=False, allow_blank=True, allow_null=True
+    )
     fcm_token = serializers.CharField(required=False, allow_blank=True, allow_null=True)
     platform = serializers.ChoiceField(
         choices=Device.Platform.choices, default=Device.Platform.ANDROID, required=False
